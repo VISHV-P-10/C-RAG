@@ -1,0 +1,5 @@
+httpx>=0.27,<1
+langchain-ollama==1.1.0
+ollama>=0.6,<1
+python-dotenv==1.2.1
+# Add ingestion, retrieval, orchestration, and UI dependencies as those layers land.
