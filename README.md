@@ -4,7 +4,7 @@ Corrective retrieval-augmented generation (CRAG) checks whether retrieved passag
 
 ## Day 1 — Run a local model
 
-`src/config.py` loads settings from environment variables and an optional project-root `.env`. `src/llm.py` uses LangChain's `ChatOllama` client to send a prompt to Ollama's local HTTP API and print the returned text. Day 1 installs only the Python packages needed for this check. Later milestones will add dependencies alongside the features that use them.
+`src/config.py` loads settings from environment variables and an optional project-root `.env`. `src/llm.py` uses LangChain's `ChatOllama` client to send a prompt to Ollama's local HTTP API and print the returned text.
 
 ### Setup on Windows
 
@@ -32,6 +32,22 @@ Remove-Item Env:LLM_MODEL
 
 If the client cannot connect, open Ollama and retry. For a missing model, run `ollama list` and check that `LLM_MODEL` matches an installed tag. Keep credentials in the ignored `.env` file.
 
+## Day 2 — Extract and chunk PDFs
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m src.ingest
+.\.venv\Scripts\python.exe -m src.ingest "path\to\document.pdf" --chunk-size 400 --chunk-overlap 150
+```
+
+With no PDF argument, the command uses `data/sample.pdf`. It prints a chunk count, the first passage, and its source and page metadata. Use a PDF with selectable text. Image-only scans need OCR first. Ingestion runs locally and requires no model or API key.
+
+`main()` in `src/ingest.py` reads the CLI options and calls `load_and_chunk_pdf()`. That function uses `pypdf` to extract text and creates a LangChain `Document` for each page with text. It then calls `RecursiveCharacterTextSplitter.split_documents()` to turn those pages into smaller passages. Each passage keeps its original filename, zero-based page index, and PDF page label for later citations.
+
+The default maximum chunk size is 800 characters and the target overlap is 150 characters within a page. Overlap can preserve context around a split. Try 400, 800, and 1200 characters with the same overlap and compare what fits in the first passage. Day 3 will use the returned documents to build the vector index.
+
+On the sample PDF, the 400, 800, and 1200 character settings produced 8, 4, and 3 chunks respectively. At 800 characters, the first passage ends partway through the explanation of training, validation, and test sets. These counts depend on both the page lengths and where the splitter finds line breaks.
+
 ## Architecture roadmap
 
 ```mermaid
@@ -51,4 +67,4 @@ flowchart TD
     Check -->|Second failure| Refuse
 ```
 
-Day 2 will extract and chunk text-based PDFs while preserving page information. Day 3 will add embeddings and ChromaDB, and Day 4 will establish a basic RAG baseline. Days 5–7 will add LangGraph routing, Tavily fallback, and answer verification. Days 8–10 cover the Streamlit interface, evaluation, and deployment.
+Day 3 will add embeddings and ChromaDB, and Day 4 will establish a basic RAG baseline. Days 5–7 will add LangGraph routing, Tavily fallback, and answer verification. Days 8–10 cover the Streamlit interface, evaluation, and deployment.
