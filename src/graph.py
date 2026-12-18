@@ -2,12 +2,15 @@
 
 import argparse
 import sys
+from dataclasses import dataclass
 from typing import Literal
 
 from chromadb.errors import ChromaError
 from httpx import RequestError
+from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
 from ollama import ResponseError
 from typing_extensions import NotRequired, TypedDict
 
@@ -20,6 +23,12 @@ from src.web_search import search_web
 
 UNVERIFIED_ANSWER = "I couldn't verify that answer from the available sources."
 MAX_GENERATION_ATTEMPTS = 2
+
+
+@dataclass(frozen=True)
+class RAGContext:
+    store: Chroma | None = None
+    allow_web: bool = True
 
 
 class RAGState(TypedDict):
@@ -36,9 +45,14 @@ class RAGState(TypedDict):
     verification_issue: NotRequired[str | None]
 
 
-def retrieve(state: RAGState) -> dict[str, list[Document] | int | None]:
+def retrieve(state: RAGState, runtime: Runtime[RAGContext]) -> dict[str, list[Document] | int | None]:
     """Add the closest PDF passages and initialize the attempt counter."""
-    passages = search_documents(state["question"], k=state.get("limit", DEFAULT_RESULT_LIMIT))
+    limit = state.get("limit", DEFAULT_RESULT_LIMIT)
+    store = runtime.context.store if runtime.context is not None else None
+    if store is None:
+        passages = search_documents(state["question"], k=limit)
+    else:
+        passages = search_documents(state["question"], k=limit, store=store)
     return {"passages": passages, "attempts": 0, "verification_issue": None}
 
 
@@ -53,8 +67,10 @@ def route_after_pdf_grade(state: RAGState) -> Literal["generate", "web_search"]:
     return "generate" if state["evidence"] else "web_search"
 
 
-def web_search(state: RAGState) -> dict[str, list[Document] | str]:
+def web_search(state: RAGState, runtime: Runtime[RAGContext]) -> dict[str, list[Document] | str]:
     """Fetch web candidates from Tavily."""
+    if runtime.context is not None and not runtime.context.allow_web:
+        return {"web_passages": [], "web_status": "Web search was disabled for this run."}
     passages, status = search_web(state["question"])
     return {"web_passages": passages, "web_status": status}
 
@@ -105,7 +121,7 @@ def refuse(_state: RAGState) -> dict[str, str]:
     return {"answer": UNVERIFIED_ANSWER, "route": "refuse"}
 
 
-workflow = StateGraph(RAGState)
+workflow = StateGraph(RAGState, context_schema=RAGContext)
 workflow.add_node("retrieve", retrieve)
 workflow.add_node("grade_pdf", grade_pdf)
 workflow.add_node("web_search", web_search)

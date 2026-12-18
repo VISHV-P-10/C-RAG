@@ -3,6 +3,7 @@
 import argparse
 import sys
 from pathlib import Path
+from typing import BinaryIO
 
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -22,34 +23,52 @@ def load_and_chunk_pdf(
     chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
 ) -> list[Document]:
     """Return passages with their source and original PDF page metadata."""
+    path = Path(file_path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"PDF file not found: {path}")
+
+    with path.open("rb") as pdf_file:
+        return chunk_pdf(
+            pdf_file,
+            source=str(path),
+            source_name=path.name,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+        )
+
+
+def chunk_pdf(
+    pdf_file: BinaryIO,
+    *,
+    source: str,
+    source_name: str,
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
+    chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
+) -> list[Document]:
+    """Extract page-aware chunks from an open PDF stream."""
     if chunk_size <= 0:
         raise ValueError("Chunk size must be greater than zero.")
     if not 0 <= chunk_overlap < chunk_size:
         raise ValueError("Chunk overlap must be non-negative and smaller than the chunk size.")
 
-    path = Path(file_path).expanduser().resolve()
-    if not path.is_file():
-        raise FileNotFoundError(f"PDF file not found: {path}")
-
     pages: list[Document] = []
-    with path.open("rb") as pdf_file:
-        reader = PdfReader(pdf_file)
-        page_labels = reader.page_labels
-        for index, page in enumerate(reader.pages):
-            text = page.extract_text().strip()
-            if text:
-                pages.append(
-                    Document(
-                        page_content=text,
-                        metadata={
-                            "source": str(path),
-                            "source_name": path.name,
-                            "source_type": "pdf",
-                            "page": index,
-                            "page_label": page_labels[index],
-                        },
-                    )
+    reader = PdfReader(pdf_file)
+    page_labels = reader.page_labels
+    for index, page in enumerate(reader.pages):
+        text = page.extract_text().strip()
+        if text:
+            pages.append(
+                Document(
+                    page_content=text,
+                    metadata={
+                        "source": source,
+                        "source_name": source_name,
+                        "source_type": "pdf",
+                        "page": index,
+                        "page_label": page_labels[index],
+                    },
                 )
+            )
 
     if not pages:
         raise ValueError("The PDF has no extractable text. Use a text-based PDF or run OCR first.")

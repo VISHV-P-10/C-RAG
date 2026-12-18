@@ -150,14 +150,42 @@ Start Ollama, then run the app from the project root.
 .\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-Choose a text-based PDF in the sidebar and select **Index PDF**. The app uses the same local Chroma index as the CLI. The sidebar lists the indexed PDFs and their chunk counts. Uploads and the index are stored under `data/uploads/` and `chroma_db/`. Both directories are ignored by Git. Re-indexing an upload with the same name and contents updates the existing entries.
+Choose a text-based PDF in the sidebar and select **Index PDF**. The app starts with an empty Chroma collection for each browser session and enables chat after the first upload. The sidebar lists this session's PDFs and chunk counts. Uploaded PDF bytes are parsed in memory. Streamlit releases the collection with the session, so upload the PDF again in a new session. Re-indexing the same name and contents in one session updates the existing entries.
 
 Ask one question at a time. The chat shows which route produced the result, the verified answer or refusal, and the source IDs used in the answer. Expand **Workflow details** to see candidate counts, Tavily status when web fallback ran, and generation attempts. Multipart prompts that omit requested details, lose citations, or discard an available partial answer are tracked for evaluation.
 
 | Action | Calls across files |
 | --- | --- |
-| Index PDF | `app.py` calls `load_and_chunk_pdf()` in `src/ingest.py`, then `add_documents()` in `src/vector_store.py`. |
-| Ask a question | `app.py` calls `rag_graph.invoke()` in `src/graph.py` and renders the final state. |
+| Index PDF | `app.py` calls `chunk_pdf()` in `src/ingest.py`, then `add_documents()` with the browser session's collection. |
+| Ask a question | `app.py` passes that same collection to `rag_graph.invoke()` in `src/graph.py` and renders the final state. |
+
+## Day 9 — Evaluate the workflow
+
+The 30 cases in `eval/questions.json` cover direct PDF answers, web questions, refusals, multipart and partially answerable prompts, and conflicting instructions. `data/sample.pdf` is the fixture for these cases. The evaluator builds a fresh collection for each run and uses the same indexed text and models for all comparisons.
+
+```powershell
+.\.venv\Scripts\python.exe -m eval.run --case pdf-regression --case multi-two-examples --case multi-missing-spam-count --output results/day9-smoke.json
+.\.venv\Scripts\python.exe -m eval.run --output results/day9-offline.json
+.\.venv\Scripts\python.exe -m eval.run --web --output results/day9-with-web.json
+```
+
+The offline command excludes cases that require a web answer and turns off Tavily for the run. `--web` enables live Tavily with the configured key. To evaluate your own material, use `--pdf` and `--questions` together and store any private report under `results/private/`.
+
+Partial-answer cases record the current whole-prompt refusal policy. Use those results to track the pending change to return supported answers individually.
+
+The report compares three outputs. **Baseline** is the Day 4 answer. **Corrective first draft** is the first generated answer with graded evidence, captured before verification. **Verified CRAG** is the final result. The report records routing, refusals, retrieval evidence coverage, expected answer terms, citation IDs, cited pages, duration, and how often the web fallback node ran. Use the exact answers and citations in the report for a manual grounding review. Expected-term checks are a regression signal for the chosen questions.
+
+### Three-case local smoke run
+
+The smoke run used `qwen2.5:3b`, `nomic-embed-text`, four retrieved chunks, and web search disabled. The [report](results/day9-smoke.json) contains all nine outputs.
+
+| Check | Baseline | Corrective first draft | Verified CRAG |
+| --- | --- | --- | --- |
+| Expected routes under the current policy | 2/3 | 3/3 | 3/3 |
+| Required answer terms in answerable cases | 1/2 | 1/2 | 1/2 |
+| Valid citation IDs among answers returned | 2/3 | 2/2 | 2/2 |
+
+All three variants answered the regression question. All three omitted the requested examples in the two-part classification and regression prompt. In the mixed case, the baseline answered the supported part and reported the missing email count. The corrective workflow refused the whole prompt. These findings come from three cases in the 30-case suite.
 
 ## Architecture roadmap
 
@@ -178,4 +206,4 @@ flowchart TD
     Check -->|Second failure| Refuse
 ```
 
-Day 9 covers evaluation. Day 10 covers deployment.
+Day 10 covers deployment.

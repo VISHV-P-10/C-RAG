@@ -2,56 +2,52 @@
 
 from collections import Counter
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path, PureWindowsPath
-from tempfile import TemporaryDirectory
 
 import streamlit as st
 from chromadb.errors import ChromaError
 from httpx import RequestError
+from langchain_chroma import Chroma
 from ollama import ResponseError
 from pypdf.errors import PdfReadError
 
 from src.config import load_settings
-from src.graph import RAGState, rag_graph
-from src.ingest import load_and_chunk_pdf
+from src.graph import RAGContext, RAGState, rag_graph
+from src.ingest import chunk_pdf
 from src.vector_store import add_documents, get_vector_store
 from src.verify import cited_passage_ids
 
 
-UPLOADS_DIR = Path(__file__).resolve().parent / "data" / "uploads"
 OLLAMA_ERRORS = (ConnectionError, RequestError, ResponseError)
 
 
-def index_uploaded_pdf(filename: str, content: bytes) -> tuple[str, int]:
-    """Validate an upload, save it locally, and index its passages."""
+@st.cache_resource(scope="session", on_release=lambda store: store.delete_collection())
+def get_session_store() -> Chroma:
+    return get_vector_store(ephemeral=True)
+
+
+def index_uploaded_pdf(filename: str, content: bytes, store: Chroma) -> tuple[str, int]:
+    """Validate an upload and index its passages in the current session."""
     name = PureWindowsPath(filename).name.strip()
     if not name or Path(name).suffix.lower() != ".pdf" or not content:
         raise ValueError("Choose a non-empty PDF file.")
 
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     fingerprint = sha256(name.encode("utf-8") + b"\x00" + content).hexdigest()
-    destination = UPLOADS_DIR / f"{fingerprint}.pdf"
-    with TemporaryDirectory(dir=UPLOADS_DIR) as temporary_dir:
-        candidate = Path(temporary_dir) / "upload.pdf"
-        candidate.write_bytes(content)
-        chunks = load_and_chunk_pdf(candidate)
-        candidate.replace(destination)
-
-    for chunk in chunks:
-        chunk.metadata.update(source=str(destination), source_name=name)
-
-    return name, add_documents(chunks)
+    chunks = chunk_pdf(BytesIO(content), source=f"upload:{fingerprint}", source_name=name)
+    return name, add_documents(chunks, store=store)
 
 
-def render_sidebar() -> None:
-    """Show the PDF uploader and the persistent library."""
+def render_sidebar(store: Chroma) -> bool:
+    """Show the uploader and report whether this session has PDF evidence."""
+    has_documents = False
     with st.sidebar:
         st.header("Knowledge base")
         uploaded = st.file_uploader("Upload a PDF", type=["pdf"], help="Choose a PDF with selectable text.")
         if st.button("Index PDF", type="primary", disabled=uploaded is None) and uploaded is not None:
             try:
                 with st.spinner("Reading and indexing the PDF…"):
-                    name, count = index_uploaded_pdf(uploaded.name, uploaded.getvalue())
+                    name, count = index_uploaded_pdf(uploaded.name, uploaded.getvalue(), store)
                 st.success(f"Indexed {name} ({count} chunks).")
             except OLLAMA_ERRORS:
                 st.error("Indexing requires Ollama and the configured embedding model. Start Ollama and try again.")
@@ -60,7 +56,7 @@ def render_sidebar() -> None:
 
         st.subheader("Indexed PDFs")
         try:
-            metadata = get_vector_store().get(include=["metadatas"])["metadatas"] or []
+            metadata = store.get(include=["metadatas"])["metadatas"] or []
         except (ChromaError, OSError, ValueError) as error:
             st.error(f"Could not open the local index. {error}")
         else:
@@ -70,6 +66,7 @@ def render_sidebar() -> None:
                 if entry and entry.get("source_type") == "pdf"
             )
             if files:
+                has_documents = True
                 for (_, name), count in sorted(files.items(), key=lambda item: item[0][1].casefold()):
                     label = "chunk" if count == 1 else "chunks"
                     st.text(f"{name} · {count} {label}")
@@ -80,6 +77,7 @@ def render_sidebar() -> None:
             st.caption("Web fallback sends your question to Tavily when PDF evidence is insufficient.")
         else:
             st.caption("Set TAVILY_API_KEY in .env to enable web fallback.")
+    return has_documents
 
 
 def render_answer(result: RAGState) -> None:
@@ -116,7 +114,12 @@ def render_answer(result: RAGState) -> None:
 
 def main() -> None:
     st.set_page_config(page_title="CRAG Assistant", page_icon="📚")
-    render_sidebar()
+    try:
+        store = get_session_store()
+    except (ChromaError, OSError, ValueError) as error:
+        st.error(f"Could not start the session index. {error}")
+        return
+    has_documents = render_sidebar(store)
 
     st.title("CRAG Assistant")
     st.caption("Ask one question at a time about your indexed PDFs.")
@@ -127,7 +130,8 @@ def main() -> None:
         with st.chat_message("assistant"):
             render_answer(result)
 
-    question = (st.chat_input("Ask about your PDFs…") or "").strip()
+    prompt = "Ask about your PDFs…" if has_documents else "Index a PDF to start chatting"
+    question = (st.chat_input(prompt, disabled=not has_documents) or "").strip()
     if not question:
         return
 
@@ -136,7 +140,7 @@ def main() -> None:
     with st.chat_message("assistant"):
         try:
             with st.spinner("Finding evidence and checking the answer…"):
-                result = rag_graph.invoke({"question": question})
+                result = rag_graph.invoke({"question": question}, context=RAGContext(store=store))
         except OLLAMA_ERRORS:
             st.error("Start Ollama and check that the configured chat and embedding models are installed.")
         except (ChromaError, OSError, ValueError) as error:

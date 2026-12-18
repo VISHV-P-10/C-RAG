@@ -5,6 +5,7 @@ import sys
 
 from chromadb.errors import ChromaError
 from httpx import RequestError
+from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from ollama import ResponseError
 
@@ -61,10 +62,12 @@ def generate_answer(
 def baseline_rag(
     question: str,
     k: int = DEFAULT_RESULT_LIMIT,
+    *,
+    store: Chroma | None = None,
 ) -> tuple[str, list[Document]]:
     """Return a generated answer and the passages supplied to the model."""
     question = question.strip()
-    passages = search_documents(question, k=k)
+    passages = search_documents(question, k=k, store=store)
     return generate_answer(question, passages), passages
 
 

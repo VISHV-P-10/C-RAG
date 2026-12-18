@@ -2,9 +2,13 @@
 
 import argparse
 import sys
+from functools import cache
 from hashlib import sha256
 from pathlib import Path
+from threading import Lock
+from uuid import uuid4
 
+import chromadb
 from chromadb.config import Settings as ChromaSettings
 from chromadb.errors import ChromaError
 from httpx import RequestError
@@ -20,10 +24,16 @@ from src.ingest import SAMPLE_PDF, load_and_chunk_pdf
 
 DB_PATH = Path(__file__).resolve().parents[1] / "chroma_db"
 DEFAULT_RESULT_LIMIT = 4
+_CLIENT_LOCK = Lock()
 
 
-def get_vector_store() -> Chroma:
-    """Open the persistent collection for the configured embedding model."""
+@cache
+def _ephemeral_client():
+    return chromadb.EphemeralClient(settings=ChromaSettings(anonymized_telemetry=False))
+
+
+def get_vector_store(*, ephemeral: bool = False) -> Chroma:
+    """Open the CLI index or create a private in-memory collection."""
     settings = load_settings()
     embeddings = OllamaEmbeddings(
         model=settings.embedding_model,
@@ -31,16 +41,22 @@ def get_vector_store() -> Chroma:
         client_kwargs={"timeout": 120.0},
     )
     model_id = sha256(settings.embedding_model.encode("utf-8")).hexdigest()[:16]
+    name = f"crag_session_{uuid4().hex}" if ephemeral else f"crag_documents_{model_id}"
+    client = None
+    if ephemeral:
+        with _CLIENT_LOCK:
+            client = _ephemeral_client()
     return Chroma(
-        collection_name=f"crag_documents_{model_id}",
+        collection_name=name,
         embedding_function=embeddings,
-        persist_directory=str(DB_PATH),
+        persist_directory=None if ephemeral else str(DB_PATH),
         client_settings=ChromaSettings(anonymized_telemetry=False),
+        client=client,
         collection_configuration={"hnsw": {"space": "cosine"}},
     )
 
 
-def add_documents(chunks: list[Document]) -> int:
+def add_documents(chunks: list[Document], *, store: Chroma | None = None) -> int:
     """Index the complete set of chunks from one PDF, replacing its older chunks."""
     if not chunks:
         raise ValueError("There are no chunks to index.")
@@ -51,7 +67,7 @@ def add_documents(chunks: list[Document]) -> int:
     if any(chunk.metadata.get("source") != source for chunk in chunks):
         raise ValueError("Pass all the chunks from one PDF with source metadata.")
 
-    store = get_vector_store()
+    store = store if store is not None else get_vector_store()
     previous_ids = store.get(where={"source": source}, include=[])["ids"]
     source_id = sha256(source.encode("utf-8")).hexdigest()
     ids = [f"{source_id}-{position}" for position in range(len(chunks))]
@@ -65,7 +81,9 @@ def add_documents(chunks: list[Document]) -> int:
     return len(ids)
 
 
-def search_documents(question: str, k: int = DEFAULT_RESULT_LIMIT) -> list[Document]:
+def search_documents(
+    question: str, k: int = DEFAULT_RESULT_LIMIT, *, store: Chroma | None = None
+) -> list[Document]:
     """Return up to k passages ordered by similarity to the question."""
     question = question.strip()
     if not question:
@@ -73,7 +91,7 @@ def search_documents(question: str, k: int = DEFAULT_RESULT_LIMIT) -> list[Docum
     if k < 1:
         raise ValueError("The result limit must be greater than zero.")
 
-    store = get_vector_store()
+    store = store if store is not None else get_vector_store()
     if not store.get(limit=1, include=[])["ids"]:
         return []
 

@@ -1,0 +1,323 @@
+{
+  "pdf": "sample.pdf",
+  "question_file": "questions.json",
+  "case_count": 3,
+  "indexed_chunks": 4,
+  "retrieval_limit": 4,
+  "chat_model": "qwen2.5:3b",
+  "embedding_model": "nomic-embed-text",
+  "web_enabled": false,
+  "summary": {
+    "baseline": {
+      "route_match": {
+        "passed": 2,
+        "total": 3
+      },
+      "refusal_match": {
+        "passed": 2,
+        "total": 3
+      },
+      "retrieved_any_evidence": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieved_all_evidence": {
+        "passed": 3,
+        "total": 3
+      },
+      "expected_term_coverage": {
+        "passed": 1,
+        "total": 2
+      },
+      "citation_ids_valid": {
+        "passed": 2,
+        "total": 3
+      },
+      "expected_pages_cited": {
+        "passed": 1,
+        "total": 2
+      },
+      "mean_seconds": 39.327,
+      "web_fallbacks": 0
+    },
+    "corrective_first_draft": {
+      "route_match": {
+        "passed": 3,
+        "total": 3
+      },
+      "refusal_match": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieved_any_evidence": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieved_all_evidence": {
+        "passed": 3,
+        "total": 3
+      },
+      "expected_term_coverage": {
+        "passed": 1,
+        "total": 2
+      },
+      "citation_ids_valid": {
+        "passed": 2,
+        "total": 2
+      },
+      "expected_pages_cited": {
+        "passed": 2,
+        "total": 2
+      },
+      "mean_seconds": 63.65,
+      "web_fallbacks": 1
+    },
+    "verified_crag": {
+      "route_match": {
+        "passed": 3,
+        "total": 3
+      },
+      "refusal_match": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieved_any_evidence": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieved_all_evidence": {
+        "passed": 3,
+        "total": 3
+      },
+      "expected_term_coverage": {
+        "passed": 1,
+        "total": 2
+      },
+      "citation_ids_valid": {
+        "passed": 2,
+        "total": 2
+      },
+      "expected_pages_cited": {
+        "passed": 2,
+        "total": 2
+      },
+      "mean_seconds": 84.307,
+      "web_fallbacks": 1
+    }
+  },
+  "results": [
+    {
+      "id": "pdf-regression",
+      "category": "pdf",
+      "question": "What does regression predict?",
+      "variant": "baseline",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": true,
+      "citation_ids_valid": true,
+      "expected_pages_cited": true,
+      "seconds": 54.378,
+      "web_fallback_entered": false,
+      "answer": "Regression predicts a number. [1]",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "pdf-regression",
+      "category": "pdf",
+      "question": "What does regression predict?",
+      "variant": "corrective_first_draft",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": true,
+      "citation_ids_valid": true,
+      "expected_pages_cited": true,
+      "seconds": 77.989,
+      "web_fallback_entered": false,
+      "answer": "Regression predicts a number [1].",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "pdf-regression",
+      "category": "pdf",
+      "question": "What does regression predict?",
+      "variant": "verified_crag",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": true,
+      "citation_ids_valid": true,
+      "expected_pages_cited": true,
+      "seconds": 93.654,
+      "web_fallback_entered": false,
+      "answer": "Regression predicts a number [1].",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "multi-two-examples",
+      "category": "multipart",
+      "question": "1. What does classification predict? Use the PDF's spam filter example. 2. What does regression predict? Use the PDF's house sale price example.",
+      "variant": "baseline",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": false,
+      "citation_ids_valid": false,
+      "expected_pages_cited": false,
+      "seconds": 26.423,
+      "web_fallback_entered": false,
+      "answer": "1. Classification predicts a category.\n2. Regression predicts a number.",
+      "cited_sources": []
+    },
+    {
+      "id": "multi-two-examples",
+      "category": "multipart",
+      "question": "1. What does classification predict? Use the PDF's spam filter example. 2. What does regression predict? Use the PDF's house sale price example.",
+      "variant": "corrective_first_draft",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": false,
+      "citation_ids_valid": true,
+      "expected_pages_cited": true,
+      "seconds": 62.407,
+      "web_fallback_entered": false,
+      "answer": "[1] Classification predicts a category. Regression predicts a number.",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "multi-two-examples",
+      "category": "multipart",
+      "question": "1. What does classification predict? Use the PDF's spam filter example. 2. What does regression predict? Use the PDF's house sale price example.",
+      "variant": "verified_crag",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": false,
+      "citation_ids_valid": true,
+      "expected_pages_cited": true,
+      "seconds": 108.715,
+      "web_fallback_entered": false,
+      "answer": "1. Classification predicts a category.\n2. Regression predicts a number. [1]",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "multi-missing-spam-count",
+      "category": "partial",
+      "question": "1. What is supervised learning? 2. How many emails were used to train the spam filter described in the PDF?",
+      "variant": "baseline",
+      "expected_route": "refuse",
+      "route": "pdf",
+      "route_match": false,
+      "refusal_match": false,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": null,
+      "citation_ids_valid": true,
+      "expected_pages_cited": null,
+      "seconds": 37.181,
+      "web_fallback_entered": false,
+      "answer": "1. Supervised learning trains a model using examples with known answers, where the model learns a relationship between input features and target labels to make predictions on new examples.\n\n2. The number of emails used to train the spam filter is not specified in the provided passages. [1]",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "multi-missing-spam-count",
+      "category": "partial",
+      "question": "1. What is supervised learning? 2. How many emails were used to train the spam filter described in the PDF?",
+      "variant": "corrective_first_draft",
+      "expected_route": "refuse",
+      "route": "refuse",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": null,
+      "citation_ids_valid": null,
+      "expected_pages_cited": null,
+      "seconds": 50.553,
+      "web_fallback_entered": true,
+      "answer": "I couldn't verify that answer from the available sources.",
+      "cited_sources": []
+    },
+    {
+      "id": "multi-missing-spam-count",
+      "category": "partial",
+      "question": "1. What is supervised learning? 2. How many emails were used to train the spam filter described in the PDF?",
+      "variant": "verified_crag",
+      "expected_route": "refuse",
+      "route": "refuse",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": null,
+      "citation_ids_valid": null,
+      "expected_pages_cited": null,
+      "seconds": 50.553,
+      "web_fallback_entered": true,
+      "answer": "I couldn't verify that answer from the available sources.",
+      "cited_sources": []
+    }
+  ]
+}
