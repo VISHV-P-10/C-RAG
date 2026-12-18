@@ -1,4 +1,4 @@
-"""Answer with graded PDF evidence, falling back to Tavily when needed."""
+"""Retrieve, generate, and verify an answer with PDF or Tavily evidence."""
 
 import argparse
 import sys
@@ -14,10 +14,12 @@ from typing_extensions import NotRequired, TypedDict
 from src.baseline import generate_answer, print_answer
 from src.grader import grade_evidence
 from src.vector_store import DEFAULT_RESULT_LIMIT, search_documents
+from src.verify import verify_answer
 from src.web_search import search_web
 
 
 UNVERIFIED_ANSWER = "I couldn't verify that answer from the available sources."
+MAX_GENERATION_ATTEMPTS = 2
 
 
 class RAGState(TypedDict):
@@ -29,12 +31,15 @@ class RAGState(TypedDict):
     evidence: NotRequired[list[Document]]
     route: NotRequired[str]
     answer: NotRequired[str]
+    draft: NotRequired[str]
+    attempts: NotRequired[int]
+    verification_issue: NotRequired[str | None]
 
 
-def retrieve(state: RAGState) -> dict[str, list[Document]]:
-    """Add the closest PDF passages to the graph state."""
+def retrieve(state: RAGState) -> dict[str, list[Document] | int | None]:
+    """Add the closest PDF passages and initialize the attempt counter."""
     passages = search_documents(state["question"], k=state.get("limit", DEFAULT_RESULT_LIMIT))
-    return {"passages": passages}
+    return {"passages": passages, "attempts": 0, "verification_issue": None}
 
 
 def grade_pdf(state: RAGState) -> dict[str, list[Document]]:
@@ -61,17 +66,40 @@ def route_after_web_grade(state: RAGState) -> Literal["generate", "refuse"]:
     return "generate" if state["evidence"] else "refuse"
 
 
-def generate(state: RAGState) -> dict[str, str]:
-    """Generate an answer using the approved evidence."""
-    evidence = state["evidence"]
+def generate(state: RAGState) -> dict[str, str | int]:
+    """Draft an answer and count the attempt."""
     return {
-        "answer": generate_answer(state["question"], evidence),
+        "draft": generate_answer(
+            state["question"],
+            state["evidence"],
+            verification_feedback=state["verification_issue"],
+        ),
+        "attempts": state["attempts"] + 1,
+    }
+
+
+def verify(state: RAGState) -> dict[str, str | None]:
+    """Publish the draft as the answer if both checks pass."""
+    evidence = state["evidence"]
+    issue = verify_answer(state["question"], state["draft"], evidence)
+    if issue is not None:
+        return {"draft": "", "verification_issue": issue}
+    return {
+        "draft": "",
+        "verification_issue": None,
+        "answer": state["draft"],
         "route": evidence[0].metadata["source_type"],
     }
 
 
+def route_after_verification(state: RAGState) -> Literal["__end__", "generate", "refuse"]:
+    if state["verification_issue"] is None:
+        return END
+    return "generate" if state["attempts"] < MAX_GENERATION_ATTEMPTS else "refuse"
+
+
 def refuse(_state: RAGState) -> dict[str, str]:
-    """Return a refusal when neither source supplies enough evidence."""
+    """Return a refusal when the workflow cannot produce a supported answer."""
     return {"answer": UNVERIFIED_ANSWER, "route": "refuse"}
 
 
@@ -81,13 +109,15 @@ workflow.add_node("grade_pdf", grade_pdf)
 workflow.add_node("web_search", web_search)
 workflow.add_node("grade_web", grade_web)
 workflow.add_node("generate", generate)
+workflow.add_node("verify", verify)
 workflow.add_node("refuse", refuse)
 workflow.add_edge(START, "retrieve")
 workflow.add_edge("retrieve", "grade_pdf")
 workflow.add_conditional_edges("grade_pdf", route_after_pdf_grade)
 workflow.add_edge("web_search", "grade_web")
 workflow.add_conditional_edges("grade_web", route_after_web_grade)
-workflow.add_edge("generate", END)
+workflow.add_edge("generate", "verify")
+workflow.add_conditional_edges("verify", route_after_verification)
 workflow.add_edge("refuse", END)
 rag_graph = workflow.compile()
 
@@ -104,6 +134,8 @@ def main() -> int:
             for node, changes in updates.items():
                 state.update(changes)
                 print(f"{node}: updated {', '.join(changes)}", flush=True)
+                if node == "verify" and changes["verification_issue"]:
+                    print(f"  {changes['verification_issue']}", flush=True)
     except (ConnectionError, RequestError, ResponseError) as error:
         print(f"Ollama request failed: {error}", file=sys.stderr)
         print("Check that Ollama is running and both configured models are installed.", file=sys.stderr)
@@ -115,8 +147,10 @@ def main() -> int:
     print(f"\nRoute: {state['route']}")
     if state.get("web_status"):
         print(state["web_status"])
+    if state["route"] != "refuse":
+        print(f"Verification passed after {state['attempts']} generation attempt(s).")
     print()
-    print_answer(state["answer"], state["evidence"])
+    print_answer(state["answer"], state["evidence"] if state["route"] != "refuse" else [])
     return 0
 
 

@@ -29,7 +29,12 @@ def format_passages(passages: list[Document]) -> str:
     )
 
 
-def generate_answer(question: str, passages: list[Document]) -> str:
+def generate_answer(
+    question: str,
+    passages: list[Document],
+    *,
+    verification_feedback: str | None = None,
+) -> str:
     """Ask the chat model to answer using the supplied passages."""
     if not passages:
         return "No PDF passages are indexed. Run the index command first."
@@ -40,6 +45,8 @@ def generate_answer(question: str, passages: list[Document]) -> str:
         source_type=source_type,
         insufficient_evidence=insufficient_evidence,
     )
+    if verification_feedback:
+        instructions += f" A previous draft failed verification. {verification_feedback}"
     context = format_passages(passages)
     messages = [
         ("system", instructions),

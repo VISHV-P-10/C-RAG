@@ -120,6 +120,25 @@ Generation uses the approved passages and numbers them in the order shown in the
 
 In a live run with `--limit 2`, the first example used page 1 of `sample.pdf`. The Australia example used Tavily and answered Canberra with web citations. Running that example without a configured key exercised the refusal route.
 
+## Day 7 — Verify answers and citations
+
+```powershell
+.\.venv\Scripts\python.exe -m src.graph "What is supervised learning?" --limit 2
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+After `generate()` writes a draft, `verify()` in `src/graph.py` calls `verify_answer()` in `src/verify.py`. It checks the citation IDs against the exact ordered list of passages passed to the generator. If the IDs are valid, it asks the local chat model to check that the draft answers the question and that each material claim follows from its cited passages.
+
+| Technology | Role in Day 7 |
+| --- | --- |
+| Python `re` | Reads IDs such as `[1]` and `[1, 2]` and rejects missing, malformed, or out-of-range citations. |
+| LangChain `ChatOllama` and local Ollama | Run a separate verification prompt with the configured `LLM_MODEL`, which defaults to `qwen2.5:3b`. |
+| Pydantic `GroundingGrade` | Validates the structured boolean verdict returned by the model. |
+| LangGraph `StateGraph` | Routes an approved answer to the end, retries the first failed draft with the same passages, or declines after two total attempts. |
+| Python `unittest` | Tests citation IDs, failed verifier output, retry success, and refusal after a second failure. |
+
+The graph publishes a draft as the answer only after both checks pass. The citation check is deterministic. The grounding verdict is model-based and can still make mistakes, which is why Day 9 includes evaluation against reviewed examples.
+
 ## Architecture roadmap
 
 ```mermaid
@@ -139,4 +158,4 @@ flowchart TD
     Check -->|Second failure| Refuse
 ```
 
-Day 7 will add answer verification. Days 8–10 cover the Streamlit interface, evaluation, and deployment.
+Days 8–10 cover the Streamlit interface, evaluation, and deployment.
