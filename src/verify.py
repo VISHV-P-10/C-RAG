@@ -28,15 +28,20 @@ VERIFIER_PROMPT = (
 )
 
 
+def cited_passage_ids(answer: str) -> set[str]:
+    """Read passage IDs from individual and grouped citations."""
+    return {group_id.strip() for group in CITATIONS.findall(answer) for group_id in group.split(",")}
+
+
 def citations_valid(answer: str, passage_count: int) -> bool:
     """Require at least one citation and only IDs from the numbered evidence."""
-    groups = CITATIONS.findall(answer)
+    ids = cited_passage_ids(answer)
     remainder = CITATIONS.sub("", answer)
-    if not groups or "[" in remainder or "]" in remainder or not remainder.strip():
+    if not ids or "[" in remainder or "]" in remainder or not remainder.strip():
         return False
 
     allowed_ids = {str(number) for number in range(1, passage_count + 1)}
-    return all(group_id.strip() in allowed_ids for group in groups for group_id in group.split(","))
+    return ids.issubset(allowed_ids)
 
 
 def verify_answer(question: str, answer: str, passages: list[Document]) -> str | None:

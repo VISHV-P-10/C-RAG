@@ -13,4 +13,5 @@ ollama>=0.6,<1
 pydantic>=2,<3
 pypdf>=6,<7
 python-dotenv==1.2.1
+streamlit>=1.50,<2
 typing-extensions>=4.12,<5

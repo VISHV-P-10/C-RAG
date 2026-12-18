@@ -141,6 +141,24 @@ After `generate()` writes a draft, `verify()` in `src/graph.py` calls `verify_an
 
 The graph publishes a draft as the answer only after both checks pass. The citation check is deterministic. The grounding verdict is model-based and can still make mistakes, which is why Day 9 includes evaluation against reviewed examples.
 
+## Day 8 — Streamlit interface
+
+Start Ollama, then run the app from the project root.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
+```
+
+Choose a text-based PDF in the sidebar and select **Index PDF**. The app uses the same local Chroma index as the CLI. The sidebar lists the indexed PDFs and their chunk counts. Uploads and the index are stored under `data/uploads/` and `chroma_db/`. Both directories are ignored by Git. Re-indexing an upload with the same name and contents updates the existing entries.
+
+Ask one question at a time. The chat shows which route produced the result, the verified answer or refusal, and the source IDs used in the answer. Expand **Workflow details** to see candidate counts, Tavily status when web fallback ran, and generation attempts. Multipart prompts that omit requested details, lose citations, or discard an available partial answer are tracked for evaluation.
+
+| Action | Calls across files |
+| --- | --- |
+| Index PDF | `app.py` calls `load_and_chunk_pdf()` in `src/ingest.py`, then `add_documents()` in `src/vector_store.py`. |
+| Ask a question | `app.py` calls `rag_graph.invoke()` in `src/graph.py` and renders the final state. |
+
 ## Architecture roadmap
 
 ```mermaid
@@ -160,4 +178,4 @@ flowchart TD
     Check -->|Second failure| Refuse
 ```
 
-Days 8–10 cover the Streamlit interface, evaluation, and deployment.
+Day 9 covers evaluation. Day 10 covers deployment.
