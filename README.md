@@ -48,6 +48,23 @@ The default maximum chunk size is 800 characters and the target overlap is 150 c
 
 On the sample PDF, the 400, 800, and 1200 character settings produced 8, 4, and 3 chunks respectively. At 800 characters, the first passage ends partway through the explanation of training, validation, and test sets. These counts depend on both the page lengths and where the splitter finds line breaks.
 
+## Day 3 — Semantic search with ChromaDB
+
+Start Ollama and run these commands from the project root.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+ollama pull nomic-embed-text
+.\.venv\Scripts\python.exe -m src.vector_store index
+.\.venv\Scripts\python.exe -m src.vector_store search "What is supervised learning?" --limit 2
+```
+
+The `index` command uses `data/sample.pdf` by default. Pass a PDF path after `index` to add another document. `main()` calls `load_and_chunk_pdf()` in `src/ingest.py`, then passes the chunks to `add_documents()` in `src/vector_store.py`. Chroma calls `OllamaEmbeddings` to turn the text into numerical vectors and saves them with the passage text and page metadata in the ignored `chroma_db/` directory. Re-indexing the same path updates its passages.
+
+The `search` command calls `search_documents()`. Chroma embeds the question with the same model and ranks passages by cosine distance. The terminal prints each match's PDF, page label, and text preview. `get_vector_store()` uses `load_settings()` in `src/config.py` for the Ollama URL and `EMBEDDING_MODEL`. Each embedding model has its own collection, so index the PDFs again after switching models.
+
+Try asking what kind of model learns from examples with known answers. Search can return a passage even when the exact wording differs. It returns the closest passages in the index, so a result can still be insufficient for answering the question. Day 4 will pass these results to the chat model, and Day 6 will grade their relevance.
+
 ## Architecture roadmap
 
 ```mermaid
@@ -67,4 +84,4 @@ flowchart TD
     Check -->|Second failure| Refuse
 ```
 
-Day 3 will add embeddings and ChromaDB, and Day 4 will establish a basic RAG baseline. Days 5–7 will add LangGraph routing, Tavily fallback, and answer verification. Days 8–10 cover the Streamlit interface, evaluation, and deployment.
+Day 4 will establish a basic RAG baseline. Days 5–7 will add LangGraph routing, Tavily fallback, and answer verification. Days 8–10 cover the Streamlit interface, evaluation, and deployment.
