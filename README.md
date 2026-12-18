@@ -89,7 +89,7 @@ With Ollama running and the sample indexed, run the graph from the project root.
 .\.venv\Scripts\python.exe -m src.graph "What is supervised learning?"
 ```
 
-The graph follows `START → retrieve → generate → END`. `main()` in `src/graph.py` starts it with a question and result limit. A node is a function that reads the current state and returns the fields it changes. Edges tell LangGraph which node runs next.
+Day 5 introduced `START → retrieve → generate → END`. `main()` in `src/graph.py` starts the graph with a question and result limit. A node is a function that reads the current state and returns the fields it changes. Edges tell LangGraph which node runs next. Day 6 adds the decision between retrieval and generation.
 
 | Step | Calls across files | State update |
 | --- | --- | --- |
@@ -97,6 +97,28 @@ The graph follows `START → retrieve → generate → END`. `main()` in `src/gr
 | `generate()` | `graph.py` calls `baseline.py` → `generate_answer()`. That helper calls `llm.py` → `create_chat_model()`, which gets its settings from `config.py`. | Adds `answer` based on the passages. |
 
 The CLI streams the node updates and then calls `print_answer()` in `baseline.py` to show the answer and passage IDs. In Python, `rag_graph.invoke({"question": "What is supervised learning?"})` returns the final state. The Day 4 command uses the same prompt and retrieval functions, which gives us a baseline for comparing later routing changes.
+
+## Day 6 — Correct retrieval with Tavily fallback
+
+Put your Tavily key in the ignored `.env` file as `TAVILY_API_KEY`. Run these examples with Ollama running and the sample PDF indexed.
+
+```powershell
+.\.venv\Scripts\python.exe -m src.graph "What is supervised learning?"
+.\.venv\Scripts\python.exe -m src.graph "What is the capital of Australia?"
+```
+
+The graph prints each node that ran and the final route. The supervised learning question should use the PDF. The Australia question should trigger web search. If Tavily is unavailable or the web passages are insufficient, the graph declines to answer. The question is sent to Tavily on the web route. PDF passage text stays in the local workflow.
+
+| Step | Calls across files | State update |
+| --- | --- | --- |
+| Retrieve | `graph.py` calls `search_documents()` in `vector_store.py`. | Adds candidate PDF passages. |
+| Grade PDF | `graph.py` calls `grade_evidence()` in `grader.py`. The grader uses the Ollama model from `llm.py`. | Sets `evidence` to the approved passages when they can answer the question. |
+| Search and grade web | `graph.py` calls `search_web()` in `web_search.py`, which reads the Tavily key from `config.py` and calls the Search API. The next node calls the same grader on the web passages. | Adds web candidates and updates `evidence`. |
+| Generate or decline | `graph.py` calls `generate_answer()` in `baseline.py` when it has evidence, or uses its refusal node. | Sets the answer and the route. |
+
+Generation uses the approved passages and numbers them in the order shown in the source list. PDF entries show a filename and page label, and web entries show a title and URL. Relevance grading checks the passages before generation. Day 7 will check the answer against the evidence after generation.
+
+In a live run with `--limit 2`, the first example used page 1 of `sample.pdf`. The Australia example used Tavily and answered Canberra with web citations. Running that example without a configured key exercised the refusal route.
 
 ## Architecture roadmap
 
@@ -117,4 +139,4 @@ flowchart TD
     Check -->|Second failure| Refuse
 ```
 
-Day 6 will add conditional routing and Tavily fallback. Day 7 will add answer verification. Days 8–10 cover the Streamlit interface, evaluation, and deployment.
+Day 7 will add answer verification. Days 8–10 cover the Streamlit interface, evaluation, and deployment.

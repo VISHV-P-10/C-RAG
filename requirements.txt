@@ -10,6 +10,7 @@ langgraph==1.2.11
 # Newer SDK builds import a native JSON library blocked on the test Windows host.
 langgraph-sdk==0.4.4; sys_platform == "win32"
 ollama>=0.6,<1
+pydantic>=2,<3
 pypdf>=6,<7
 python-dotenv==1.2.1
 typing-extensions>=4.12,<5
