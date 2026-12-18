@@ -80,6 +80,24 @@ The baseline returns the answer and the retrieved passages. The CLI lists the pa
 
 In a local smoke run with `qwen2.5:3b` and the default four passages, the first question produced a supervised learning definition with citation `[1]` to page 1. For the Australia question, the model replied that the PDF passages did not provide enough evidence, even though Chroma returned four passages.
 
+## Day 5 — Run the baseline as a LangGraph workflow
+
+With Ollama running and the sample indexed, run the graph from the project root.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m src.graph "What is supervised learning?"
+```
+
+The graph follows `START → retrieve → generate → END`. `main()` in `src/graph.py` starts it with a question and result limit. A node is a function that reads the current state and returns the fields it changes. Edges tell LangGraph which node runs next.
+
+| Step | Calls across files | State update |
+| --- | --- | --- |
+| `retrieve()` | `graph.py` calls `vector_store.py` → `search_documents()`. The vector store gets the Ollama settings from `config.py`. | Adds `passages` from ChromaDB. |
+| `generate()` | `graph.py` calls `baseline.py` → `generate_answer()`. That helper calls `llm.py` → `create_chat_model()`, which gets its settings from `config.py`. | Adds `answer` based on the passages. |
+
+The CLI streams the node updates and then calls `print_answer()` in `baseline.py` to show the answer and passage IDs. In Python, `rag_graph.invoke({"question": "What is supervised learning?"})` returns the final state. The Day 4 command uses the same prompt and retrieval functions, which gives us a baseline for comparing later routing changes.
+
 ## Architecture roadmap
 
 ```mermaid
@@ -99,4 +117,4 @@ flowchart TD
     Check -->|Second failure| Refuse
 ```
 
-Days 5–7 will add LangGraph routing, Tavily fallback, and answer verification. Days 8–10 cover the Streamlit interface, evaluation, and deployment.
+Day 6 will add conditional routing and Tavily fallback. Day 7 will add answer verification. Days 8–10 cover the Streamlit interface, evaluation, and deployment.

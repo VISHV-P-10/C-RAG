@@ -21,15 +21,10 @@ SYSTEM_PROMPT = (
 )
 
 
-def baseline_rag(
-    question: str,
-    k: int = DEFAULT_RESULT_LIMIT,
-) -> tuple[str, list[Document]]:
-    """Return a generated answer and the passages supplied to the model."""
-    question = question.strip()
-    passages = search_documents(question, k=k)
+def generate_answer(question: str, passages: list[Document]) -> str:
+    """Ask the chat model to answer using the supplied passages."""
     if not passages:
-        return "No PDF passages are indexed. Run the index command first.", passages
+        return "No PDF passages are indexed. Run the index command first."
 
     context = "\n\n".join(
         f"[{number}]\n{passage.page_content}"
@@ -42,7 +37,28 @@ def baseline_rag(
     answer = create_chat_model().invoke(messages).text.strip()
     if not answer:
         raise ValueError("The chat model returned an empty answer.")
-    return answer, passages
+    return answer
+
+
+def baseline_rag(
+    question: str,
+    k: int = DEFAULT_RESULT_LIMIT,
+) -> tuple[str, list[Document]]:
+    """Return a generated answer and the passages supplied to the model."""
+    question = question.strip()
+    passages = search_documents(question, k=k)
+    return generate_answer(question, passages), passages
+
+
+def print_answer(answer: str, passages: list[Document]) -> None:
+    """Print the answer and map each passage ID to its PDF and page."""
+    print(answer)
+    if passages:
+        print("\nPassages supplied to the model:")
+        for number, passage in enumerate(passages, start=1):
+            source = passage.metadata["source_name"]
+            page = passage.metadata["page_label"]
+            print(f"[{number}] {source}, page {page}")
 
 
 def main() -> int:
@@ -61,13 +77,7 @@ def main() -> int:
         print(f"Could not answer: {error}", file=sys.stderr)
         return 1
 
-    print(answer)
-    if passages:
-        print("\nPassages supplied to the model:")
-        for number, passage in enumerate(passages, start=1):
-            source = passage.metadata["source_name"]
-            page = passage.metadata["page_label"]
-            print(f"[{number}] {source}, page {page}")
+    print_answer(answer, passages)
     return 0
 
 

@@ -6,6 +6,10 @@ langchain-chroma>=1,<2
 langchain-core>=1,<2
 langchain-ollama==1.1.0
 langchain-text-splitters>=1,<2
+langgraph==1.2.11
+# Newer SDK builds import a native JSON library blocked on the test Windows host.
+langgraph-sdk==0.4.4; sys_platform == "win32"
 ollama>=0.6,<1
 pypdf>=6,<7
 python-dotenv==1.2.1
+typing-extensions>=4.12,<5
