@@ -63,7 +63,22 @@ The `index` command uses `data/sample.pdf` by default. Pass a PDF path after `in
 
 The `search` command calls `search_documents()`. Chroma embeds the question with the same model and ranks passages by cosine distance. The terminal prints each match's PDF, page label, and text preview. `get_vector_store()` uses `load_settings()` in `src/config.py` for the Ollama URL and `EMBEDDING_MODEL`. Each embedding model has its own collection, so index the PDFs again after switching models.
 
-Try asking what kind of model learns from examples with known answers. Search can return a passage even when the exact wording differs. It returns the closest passages in the index, so a result can still be insufficient for answering the question. Day 4 will pass these results to the chat model, and Day 6 will grade their relevance.
+Try asking what kind of model learns from examples with known answers. Search can return a passage even when the exact wording differs. It returns the closest passages in the index, so a result can still be insufficient for answering the question. Day 4 passes these results to the chat model, and Day 6 will grade their relevance.
+
+## Day 4 — Basic RAG baseline
+
+With Ollama running and the sample indexed, try one question the PDF can answer and one it cannot.
+
+```powershell
+.\.venv\Scripts\python.exe -m src.baseline "What is supervised learning?"
+.\.venv\Scripts\python.exe -m src.baseline "What is the capital of Australia?"
+```
+
+`main()` in `src/baseline.py` passes the question to `baseline_rag()`. That function calls `search_documents()` in `src/vector_store.py` to retrieve PDF passages. It numbers the excerpts and calls `create_chat_model()` in `src/llm.py`. The chat model receives the question, the excerpts, and instructions to cite supporting passage IDs or decline if the evidence is insufficient.
+
+The baseline returns the answer and the retrieved passages. The CLI lists the passages supplied to the model so you can trace a citation such as `[1]` back to the PDF and page. Two passage IDs can point to the same page. The baseline relies on the model to follow the prompt. Relevance grading, web fallback, and answer verification are later milestones.
+
+In a local smoke run with `qwen2.5:3b` and the default four passages, the first question produced a supervised learning definition with citation `[1]` to page 1. For the Australia question, the model replied that the PDF passages did not provide enough evidence, even though Chroma returned four passages.
 
 ## Architecture roadmap
 
@@ -84,4 +99,4 @@ flowchart TD
     Check -->|Second failure| Refuse
 ```
 
-Day 4 will establish a basic RAG baseline. Days 5–7 will add LangGraph routing, Tavily fallback, and answer verification. Days 8–10 cover the Streamlit interface, evaluation, and deployment.
+Days 5–7 will add LangGraph routing, Tavily fallback, and answer verification. Days 8–10 cover the Streamlit interface, evaluation, and deployment.
