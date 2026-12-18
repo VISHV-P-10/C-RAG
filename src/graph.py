@@ -12,7 +12,7 @@ from ollama import ResponseError
 from typing_extensions import NotRequired, TypedDict
 
 from src.baseline import generate_answer, print_answer
-from src.grader import grade_evidence
+from src.grader import collect_pdf_page_evidence, grade_evidence
 from src.vector_store import DEFAULT_RESULT_LIMIT, search_documents
 from src.verify import verify_answer
 from src.web_search import search_web
@@ -43,8 +43,10 @@ def retrieve(state: RAGState) -> dict[str, list[Document] | int | None]:
 
 
 def grade_pdf(state: RAGState) -> dict[str, list[Document]]:
-    """Approve the PDF passages if they support an answer together."""
-    return {"evidence": grade_evidence(state["question"], state["passages"])}
+    """Approve the retrieved PDF page evidence if it supports an answer."""
+    passages = state["passages"]
+    approved = grade_evidence(state["question"], passages)
+    return {"evidence": collect_pdf_page_evidence(passages, approved)}
 
 
 def route_after_pdf_grade(state: RAGState) -> Literal["generate", "web_search"]:

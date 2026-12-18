@@ -118,6 +118,8 @@ The graph prints each node that ran and the final route. The supervised learning
 
 Generation uses the approved passages and numbers them in the order shown in the source list. PDF entries show a filename and page label, and web entries show a title and URL. Relevance grading checks the passages before generation. Day 7 will check the answer against the evidence after generation.
 
+For a question with several parts, the grader maps each part to the retrieved passages that support it. Once all parts are covered, the graph gathers the retrieved excerpts from each selected PDF page into a single citable item. That preserves nearby context when a relevant explanation is split across chunks. An unsupported part still triggers the fallback route.
+
 In a live run with `--limit 2`, the first example used page 1 of `sample.pdf`. The Australia example used Tavily and answered Canberra with web citations. Running that example without a configured key exercised the refusal route.
 
 ## Day 7 — Verify answers and citations
