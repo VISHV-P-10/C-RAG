@@ -34,7 +34,7 @@ class Case(BaseModel):
     id: str
     category: str
     question: str
-    expected_route: Literal["pdf", "web", "refuse"]
+    expected_route: Literal["pdf", "web", "mixed", "refuse"]
     answer_terms: list[list[str]] = Field(default_factory=list)
     evidence_phrases: list[str] = Field(default_factory=list)
     cited_pages: list[str] = Field(default_factory=list)
@@ -121,10 +121,18 @@ def run_case(case: Case, context: RAGContext, limit: int) -> list[dict]:
         state["answer"], state["route"], state["passages"], state["evidence"],
         perf_counter() - start, "web_status" in state,
     )
+    if initial := state.get("evaluation_draft"):
+        draft = AnswerRun(
+            initial["answer"], initial["route"], state["passages"], initial["evidence"],
+            initial["seconds"], "web_status" in state,
+        )
+    verified = score(case, "verified_crag", final)
+    if "part_routes" in state:
+        verified["part_routes"] = state["part_routes"]
     return [
         score(case, "baseline", baseline),
         score(case, "corrective_first_draft", draft or final),
-        score(case, "verified_crag", final),
+        verified,
     ]
 
 
@@ -174,15 +182,15 @@ def main() -> int:
                 raise ValueError(f"Unknown cases: {', '.join(sorted(unknown))}")
             cases = [case for case in cases if case.id in args.case]
         if not args.web:
-            if args.case and any(case.expected_route == "web" for case in cases):
+            if args.case and any(case.expected_route in {"web", "mixed"} for case in cases):
                 raise ValueError("Selected web cases require --web")
-            cases = [case for case in cases if case.expected_route != "web"]
+            cases = [case for case in cases if case.expected_route not in {"web", "mixed"}]
         if not cases:
             raise ValueError("No evaluation cases were selected")
 
         store = get_vector_store(ephemeral=True)
         count = add_documents(load_and_chunk_pdf(args.pdf), store=store)
-        context = RAGContext(store=store, allow_web=args.web)
+        context = RAGContext(store=store, allow_web=args.web, capture_drafts=True)
         rows = []
         for case in cases:
             print(f"Evaluating {case.id}: {case.question}", file=sys.stderr, flush=True)

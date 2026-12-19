@@ -1,0 +1,374 @@
+{
+  "pdf": "sample.pdf",
+  "question_file": "questions.json",
+  "case_count": 3,
+  "indexed_chunks": 4,
+  "retrieval_limit": 4,
+  "chat_model": "qwen2.5:3b",
+  "embedding_model": "nomic-embed-text",
+  "web_enabled": false,
+  "summary": {
+    "baseline": {
+      "route_match": {
+        "passed": 3,
+        "total": 3
+      },
+      "refusal_match": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieved_any_evidence": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieved_all_evidence": {
+        "passed": 3,
+        "total": 3
+      },
+      "expected_term_coverage": {
+        "passed": 2,
+        "total": 3
+      },
+      "citation_ids_valid": {
+        "passed": 2,
+        "total": 3
+      },
+      "expected_pages_cited": {
+        "passed": 1,
+        "total": 3
+      },
+      "mean_seconds": 53.553,
+      "web_fallbacks": 0
+    },
+    "corrective_first_draft": {
+      "route_match": {
+        "passed": 3,
+        "total": 3
+      },
+      "refusal_match": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieved_any_evidence": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieved_all_evidence": {
+        "passed": 3,
+        "total": 3
+      },
+      "expected_term_coverage": {
+        "passed": 3,
+        "total": 3
+      },
+      "citation_ids_valid": {
+        "passed": 3,
+        "total": 3
+      },
+      "expected_pages_cited": {
+        "passed": 3,
+        "total": 3
+      },
+      "mean_seconds": 215.604,
+      "web_fallbacks": 1
+    },
+    "verified_crag": {
+      "route_match": {
+        "passed": 3,
+        "total": 3
+      },
+      "refusal_match": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieved_any_evidence": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieved_all_evidence": {
+        "passed": 3,
+        "total": 3
+      },
+      "expected_term_coverage": {
+        "passed": 3,
+        "total": 3
+      },
+      "citation_ids_valid": {
+        "passed": 3,
+        "total": 3
+      },
+      "expected_pages_cited": {
+        "passed": 3,
+        "total": 3
+      },
+      "mean_seconds": 311.734,
+      "web_fallbacks": 1
+    }
+  },
+  "results": [
+    {
+      "id": "multi-two-examples",
+      "category": "multipart",
+      "question": "1. What does classification predict? Use the PDF's spam filter example. 2. What does regression predict? Use the PDF's house sale price example.",
+      "variant": "baseline",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": false,
+      "citation_ids_valid": false,
+      "expected_pages_cited": false,
+      "seconds": 40.657,
+      "web_fallback_entered": false,
+      "answer": "1. Classification predicts a category.\n2. Regression predicts a number.",
+      "cited_sources": []
+    },
+    {
+      "id": "multi-two-examples",
+      "category": "multipart",
+      "question": "1. What does classification predict? Use the PDF's spam filter example. 2. What does regression predict? Use the PDF's house sale price example.",
+      "variant": "corrective_first_draft",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": true,
+      "citation_ids_valid": true,
+      "expected_pages_cited": true,
+      "seconds": 141.753,
+      "web_fallback_entered": false,
+      "answer": "1. Classification predicts a category. [1] A spam filter example uses this to learn from messages labeled as spam or legitimate.\n\n2. Regression predicts a number. [1] A model that estimates a home's sale price might use features such as its floor area and distance from a train station. [1]",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "multi-two-examples",
+      "category": "multipart",
+      "question": "1. What does classification predict? Use the PDF's spam filter example. 2. What does regression predict? Use the PDF's house sale price example.",
+      "variant": "verified_crag",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": true,
+      "citation_ids_valid": true,
+      "expected_pages_cited": true,
+      "seconds": 260.699,
+      "web_fallback_entered": false,
+      "answer": "1. Classification predicts a category. [1] For example, a spam filter predicts whether an email is spam or not.\n\n2. Regression predicts a number. [1] For instance, in the house sale price example, a regression model might predict the sale price of a home based on features like its floor area and distance from a train station.",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        }
+      ],
+      "part_routes": [
+        "pdf",
+        "pdf"
+      ]
+    },
+    {
+      "id": "multi-three-questions",
+      "category": "multipart",
+      "question": "1. What are training, validation, and test sets used for? 2. What is clustering, and what example does the PDF give? 3. Why scale features before calculating distances?",
+      "variant": "baseline",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": true,
+      "citation_ids_valid": true,
+      "expected_pages_cited": false,
+      "seconds": 55.902,
+      "web_fallback_entered": false,
+      "answer": "1. Training, validation, and test sets are used for training a model, selecting model settings, and estimating its performance on unseen data, respectively.\n2. Clustering is used to group examples with similar features. An example given is grouping books by borrowing patterns.\n3. Features are scaled before calculating distances to prevent features measured in different units from dominating the calculation. [1]",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "2",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "multi-three-questions",
+      "category": "multipart",
+      "question": "1. What are training, validation, and test sets used for? 2. What is clustering, and what example does the PDF give? 3. Why scale features before calculating distances?",
+      "variant": "corrective_first_draft",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": true,
+      "citation_ids_valid": true,
+      "expected_pages_cited": true,
+      "seconds": 271.194,
+      "web_fallback_entered": false,
+      "answer": "1. Training, validation, and test sets are used for evaluating and selecting models in machine learning. [1] Training set is used to fit the model, validation set helps in selecting settings and comparing models, and the test set is used to estimate how well the chosen model performs on unseen examples.\n\n2. Clustering is a method of unsupervised learning where examples are grouped into clusters based on their features. [2] An example given in the PDF is a library grouping books by borrowing patterns to explore how readers move between subjects, suggesting patterns for a librarian to investigate.\n\n3. Scale features before calculating distances to prevent features with larger scales from dominating the calculation, as stated in [3]. For instance, if annual income is measured in thousands while ratings are on a scale from one to five, income can overshadow ratings in a distance calculation. This ensures that all features contribute equally to the analysis.",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        },
+        {
+          "id": 2,
+          "name": "sample.pdf",
+          "page": "2",
+          "url": null
+        },
+        {
+          "id": 3,
+          "name": "sample.pdf",
+          "page": "2",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "multi-three-questions",
+      "category": "multipart",
+      "question": "1. What are training, validation, and test sets used for? 2. What is clustering, and what example does the PDF give? 3. Why scale features before calculating distances?",
+      "variant": "verified_crag",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": true,
+      "citation_ids_valid": true,
+      "expected_pages_cited": true,
+      "seconds": 350.692,
+      "web_fallback_entered": false,
+      "answer": "1. Training, validation, and test sets are used for evaluating and selecting models in machine learning. [1] Training set is used to fit the model, validation set helps in selecting settings and comparing models, and the test set is used to estimate how well the chosen model performs on unseen examples.\n\n2. Clustering is a method of unsupervised learning where examples are grouped into clusters based on their features. [2] An example given in the PDF is a library grouping books by borrowing patterns to explore how readers move between subjects, suggesting patterns for a librarian to investigate.\n\n3. Scale features before calculating distances to prevent features with larger scales from dominating the calculation, as stated in [3]. For instance, if annual income is measured in thousands while ratings are on a scale from one to five, income can overshadow ratings in a distance calculation. This ensures that all features contribute equally to the analysis.",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        },
+        {
+          "id": 2,
+          "name": "sample.pdf",
+          "page": "2",
+          "url": null
+        },
+        {
+          "id": 3,
+          "name": "sample.pdf",
+          "page": "2",
+          "url": null
+        }
+      ],
+      "part_routes": [
+        "pdf",
+        "pdf",
+        "pdf"
+      ]
+    },
+    {
+      "id": "multi-missing-spam-count",
+      "category": "partial",
+      "question": "1. What is supervised learning? 2. How many emails were used to train the spam filter described in the PDF?",
+      "variant": "baseline",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": true,
+      "citation_ids_valid": true,
+      "expected_pages_cited": true,
+      "seconds": 64.099,
+      "web_fallback_entered": false,
+      "answer": "1. Supervised learning trains a model using examples with known answers, where the model learns a relationship between input features and target labels to make predictions on new examples.\n\n2. The number of emails used to train the spam filter is not specified in the provided passages. [1]",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "multi-missing-spam-count",
+      "category": "partial",
+      "question": "1. What is supervised learning? 2. How many emails were used to train the spam filter described in the PDF?",
+      "variant": "corrective_first_draft",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": true,
+      "citation_ids_valid": true,
+      "expected_pages_cited": true,
+      "seconds": 233.866,
+      "web_fallback_entered": true,
+      "answer": "1. Supervised learning trains a model using examples with known answers. [1] Classification predicts a category, as seen in a spam filter that learns from messages labeled as spam or legitimate.\n\n2. The retrieved PDF passages did not specify this detail.",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "multi-missing-spam-count",
+      "category": "partial",
+      "question": "1. What is supervised learning? 2. How many emails were used to train the spam filter described in the PDF?",
+      "variant": "verified_crag",
+      "expected_route": "pdf",
+      "route": "pdf",
+      "route_match": true,
+      "refusal_match": true,
+      "retrieved_any_evidence": true,
+      "retrieved_all_evidence": true,
+      "expected_term_coverage": true,
+      "citation_ids_valid": true,
+      "expected_pages_cited": true,
+      "seconds": 323.812,
+      "web_fallback_entered": true,
+      "answer": "1. Supervised learning trains a model using examples with known answers. It involves classification, predicting a category, and regression, predicting a number. [1] For example, a spam filter learns from messages labeled as spam or legitimate, using input features like message content to predict whether a new message is spam or not. The workflow includes training, validation, and test sets, with the test set used to estimate how well the model performs on unseen data. Precision and recall are evaluation metrics used to measure the model's performance.\n\n2. The retrieved PDF passages did not specify this detail.",
+      "cited_sources": [
+        {
+          "id": 1,
+          "name": "sample.pdf",
+          "page": "1",
+          "url": null
+        }
+      ],
+      "part_routes": [
+        "pdf",
+        "refuse"
+      ]
+    }
+  ]
+}

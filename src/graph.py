@@ -2,7 +2,8 @@
 
 import argparse
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from time import perf_counter
 from typing import Literal
 
 from chromadb.errors import ChromaError
@@ -16,6 +17,7 @@ from typing_extensions import NotRequired, TypedDict
 
 from src.baseline import generate_answer, print_answer
 from src.grader import collect_pdf_page_evidence, grade_evidence
+from src.multipart import PDF_SPECIFIC, PartAnswer, combine_answers, split_questions
 from src.vector_store import DEFAULT_RESULT_LIMIT, search_documents
 from src.verify import verify_answer
 from src.web_search import search_web
@@ -29,6 +31,14 @@ MAX_GENERATION_ATTEMPTS = 2
 class RAGContext:
     store: Chroma | None = None
     allow_web: bool = True
+    capture_drafts: bool = False
+
+
+class EvaluationDraft(TypedDict):
+    answer: str
+    route: str
+    evidence: list[Document]
+    seconds: float
 
 
 class RAGState(TypedDict):
@@ -43,6 +53,8 @@ class RAGState(TypedDict):
     draft: NotRequired[str]
     attempts: NotRequired[int]
     verification_issue: NotRequired[str | None]
+    part_routes: NotRequired[list[str]]
+    evaluation_draft: NotRequired[EvaluationDraft]
 
 
 def retrieve(state: RAGState, runtime: Runtime[RAGContext]) -> dict[str, list[Document] | int | None]:
@@ -91,6 +103,7 @@ def generate(state: RAGState) -> dict[str, str | int]:
             state["question"],
             state["evidence"],
             verification_feedback=state["verification_issue"],
+            complete_answer=True,
         ),
         "attempts": state["attempts"] + 1,
     }
@@ -121,23 +134,95 @@ def refuse(_state: RAGState) -> dict[str, str]:
     return {"answer": UNVERIFIED_ANSWER, "route": "refuse"}
 
 
-workflow = StateGraph(RAGState, context_schema=RAGContext)
-workflow.add_node("retrieve", retrieve)
-workflow.add_node("grade_pdf", grade_pdf)
-workflow.add_node("web_search", web_search)
-workflow.add_node("grade_web", grade_web)
-workflow.add_node("generate", generate)
-workflow.add_node("verify", verify)
-workflow.add_node("refuse", refuse)
-workflow.add_edge(START, "retrieve")
-workflow.add_edge("retrieve", "grade_pdf")
-workflow.add_conditional_edges("grade_pdf", route_after_pdf_grade)
-workflow.add_edge("web_search", "grade_web")
-workflow.add_conditional_edges("grade_web", route_after_web_grade)
-workflow.add_edge("generate", "verify")
-workflow.add_conditional_edges("verify", route_after_verification)
-workflow.add_edge("refuse", END)
-rag_graph = workflow.compile()
+def entry_point(state: RAGState) -> Literal["retrieve", "multipart"]:
+    return "multipart" if len(split_questions(state["question"])) > 1 else "retrieve"
+
+
+def answer_multipart(state: RAGState, runtime: Runtime[RAGContext]) -> dict:
+    """Run the single-question graph for each item and combine verified outputs."""
+    context = runtime.context or RAGContext()
+    results = []
+    drafts = []
+    draft_seconds = 0.0
+    retrieved: list[Document] = []
+    web_statuses = []
+    attempts = 0
+
+    for question in split_questions(state["question"]):
+        part_context = replace(context, allow_web=context.allow_web and not PDF_SPECIFIC.search(question))
+        part_state: RAGState = {"question": question, "limit": state.get("limit", DEFAULT_RESULT_LIMIT)}
+        if context.capture_drafts:
+            beginning = perf_counter()
+            draft = None
+            for update in single_rag_graph.stream(part_state, context=part_context, stream_mode="updates"):
+                for node, changes in update.items():
+                    part_state.update(changes)
+                    if node == "generate" and draft is None:
+                        evidence = part_state["evidence"]
+                        draft = PartAnswer(part_state["draft"], evidence[0].metadata["source_type"], evidence)
+                        draft_seconds += perf_counter() - beginning
+            if draft is None:
+                draft_seconds += perf_counter() - beginning
+        else:
+            part_state = single_rag_graph.invoke(part_state, context=part_context)
+
+        answer = part_state["answer"]
+        if part_state["route"] == "refuse" and not part_state["evidence"] and not part_context.allow_web:
+            answer = "The retrieved PDF passages did not specify this detail."
+        result = PartAnswer(answer, part_state["route"], part_state["evidence"])
+        results.append(result)
+        if context.capture_drafts:
+            drafts.append(draft or result)
+        for passage in part_state["passages"]:
+            if passage not in retrieved:
+                retrieved.append(passage)
+        if status := part_state.get("web_status"):
+            web_statuses.append(f"Question {len(results)} · {status}")
+        attempts += part_state["attempts"]
+
+    combined = combine_answers(results, UNVERIFIED_ANSWER)
+    updates = {
+        "answer": combined.answer, "route": combined.route, "evidence": combined.evidence,
+        "passages": retrieved, "part_routes": [part.route for part in results], "attempts": attempts,
+    }
+    if web_statuses:
+        updates["web_status"] = "\n".join(web_statuses)
+    if context.capture_drafts:
+        combined_draft = combine_answers(drafts, UNVERIFIED_ANSWER)
+        updates["evaluation_draft"] = {
+            "answer": combined_draft.answer, "route": combined_draft.route,
+            "evidence": combined_draft.evidence, "seconds": draft_seconds,
+        }
+    return updates
+
+
+def build_workflow(*, multipart: bool = False):
+    workflow = StateGraph(RAGState, context_schema=RAGContext)
+    workflow.add_node("retrieve", retrieve)
+    workflow.add_node("grade_pdf", grade_pdf)
+    workflow.add_node("web_search", web_search)
+    workflow.add_node("grade_web", grade_web)
+    workflow.add_node("generate", generate)
+    workflow.add_node("verify", verify)
+    workflow.add_node("refuse", refuse)
+    if multipart:
+        workflow.add_node("multipart", answer_multipart)
+        workflow.add_conditional_edges(START, entry_point)
+        workflow.add_edge("multipart", END)
+    else:
+        workflow.add_edge(START, "retrieve")
+    workflow.add_edge("retrieve", "grade_pdf")
+    workflow.add_conditional_edges("grade_pdf", route_after_pdf_grade)
+    workflow.add_edge("web_search", "grade_web")
+    workflow.add_conditional_edges("grade_web", route_after_web_grade)
+    workflow.add_edge("generate", "verify")
+    workflow.add_conditional_edges("verify", route_after_verification)
+    workflow.add_edge("refuse", END)
+    return workflow.compile()
+
+
+single_rag_graph = build_workflow()
+rag_graph = build_workflow(multipart=True)
 
 
 def main() -> int:
@@ -165,7 +250,10 @@ def main() -> int:
     print(f"\nRoute: {state['route']}")
     if state.get("web_status"):
         print(state["web_status"])
-    if state["route"] != "refuse":
+    if part_routes := state.get("part_routes"):
+        answered = sum(route != "refuse" for route in part_routes)
+        print(f"Verified {answered} of {len(part_routes)} questions.")
+    elif state["route"] != "refuse":
         print(f"Verification passed after {state['attempts']} generation attempt(s).")
     print()
     print_answer(state["answer"], state["evidence"] if state["route"] != "refuse" else [])

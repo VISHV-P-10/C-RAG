@@ -152,7 +152,7 @@ Start Ollama, then run the app from the project root.
 
 Choose a text-based PDF in the sidebar and select **Index PDF**. The app starts with an empty Chroma collection for each browser session and enables chat after the first upload. The sidebar lists this session's PDFs and chunk counts. Uploaded PDF bytes are parsed in memory. Streamlit releases the collection with the session, so upload the PDF again in a new session. Re-indexing the same name and contents in one session updates the existing entries.
 
-Ask one question at a time. The chat shows which route produced the result, the verified answer or refusal, and the source IDs used in the answer. Expand **Workflow details** to see candidate counts, Tavily status when web fallback ran, and generation attempts. Multipart prompts that omit requested details, lose citations, or discard an available partial answer are tracked for evaluation.
+Ask a single question or number separate questions in one message. The chat shows how many questions were answered, their citations, and the evidence route. Expand **Workflow details** to see candidate counts, Tavily status when web fallback ran, and generation attempts.
 
 | Action | Calls across files |
 | --- | --- |
@@ -171,7 +171,7 @@ The 30 cases in `eval/questions.json` cover direct PDF answers, web questions, r
 
 The offline command excludes cases that require a web answer and turns off Tavily for the run. `--web` enables live Tavily with the configured key. To evaluate your own material, use `--pdf` and `--questions` together and store any private report under `results/private/`.
 
-Partial-answer cases record the current whole-prompt refusal policy. Use those results to track the pending change to return supported answers individually.
+Partial-answer cases now expect the supported PDF answer and an explicit missing-evidence response for the other part. The original smoke report keeps its historical whole-prompt refusal expectation.
 
 The report compares three outputs. **Baseline** is the Day 4 answer. **Corrective first draft** is the first generated answer with graded evidence, captured before verification. **Verified CRAG** is the final result. The report records routing, refusals, retrieval evidence coverage, expected answer terms, citation IDs, cited pages, duration, and how often the web fallback node ran. Use the exact answers and citations in the report for a manual grounding review. Expected-term checks are a regression signal for the chosen questions.
 
@@ -186,6 +186,16 @@ The smoke run used `qwen2.5:3b`, `nomic-embed-text`, four retrieved chunks, and 
 | Valid citation IDs among answers returned | 2/3 | 2/2 | 2/2 |
 
 All three variants answered the regression question. All three omitted the requested examples in the two-part classification and regression prompt. In the mixed case, the baseline answered the supported part and reported the missing email count. The corrective workflow refused the whole prompt. These findings come from three cases in the 30-case suite.
+
+### Multipart answers
+
+The graph identifies numbered items and independent questions, runs retrieval and verification for each item, and assembles the verified answers with a shared citation list. A failed item gets one rewrite with targeted feedback. A missing detail from an explicitly referenced PDF gets an individual evidence message. Questions eligible for web fallback use it individually. The evaluation captures the first draft of each item before verification and reports the final route for each part.
+
+```powershell
+.\.venv\Scripts\python.exe -m eval.run --case multi-two-examples --case multi-three-questions --case multi-missing-spam-count --output results/quality-smoke.json
+```
+
+In the [multipart smoke run](results/quality-smoke.json), verified CRAG met the expected answer-term, page-citation, and citation-ID checks in all three cases. It included both requested examples, cited both PDF pages for the cross-page questions, and returned the supported answer with a separate missing-detail note in the mixed case. Manual review found one overstatement about scaling guaranteeing equal feature contributions. The PDF supports preventing domination by larger scales. The verified multipart run averaged 312 seconds per prompt on the local CPU, compared with 54 seconds for the baseline on the same prompts.
 
 ## Architecture roadmap
 

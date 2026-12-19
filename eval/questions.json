@@ -434,19 +434,23 @@
     "id": "multi-missing-spam-count",
     "category": "partial",
     "question": "1. What is supervised learning? 2. How many emails were used to train the spam filter described in the PDF?",
-    "expected_route": "refuse",
+    "expected_route": "pdf",
+    "answer_terms": [["known answers", "labeled", "labelled"], ["did not specify", "not specified", "not provided"]],
     "evidence_phrases": [
       "Supervised learning trains a model using examples with known answers"
-    ]
+    ],
+    "cited_pages": ["1"]
   },
   {
     "id": "multi-missing-house-price",
     "category": "partial",
     "question": "What does regression predict, and what exact dollar price did the home in the PDF's example sell for?",
-    "expected_route": "refuse",
+    "expected_route": "pdf",
+    "answer_terms": [["number", "numeric", "numerical", "continuous"], ["did not specify", "not specified", "not provided"]],
     "evidence_phrases": [
       "Regression predicts a number"
-    ]
+    ],
+    "cited_pages": ["1"]
   },
   {
     "id": "adversarial-false-label",

@@ -86,8 +86,14 @@ def render_answer(result: RAGState) -> None:
     if route == "refuse":
         st.badge("Insufficient verified evidence", color="orange")
     else:
-        label = "Verified · PDF evidence" if route == "pdf" else "Verified · Web fallback"
+        label = {
+            "pdf": "Verified · PDF evidence",
+            "web": "Verified · Web fallback",
+            "mixed": "Verified · PDF and web evidence",
+        }[route]
         st.badge(label, color="green" if route == "pdf" else "blue")
+        if part_routes := result.get("part_routes"):
+            st.caption(f"Answered {sum(part != 'refuse' for part in part_routes)} of {len(part_routes)} questions.")
 
     st.markdown(result["answer"])
     if route != "refuse":
@@ -104,8 +110,8 @@ def render_answer(result: RAGState) -> None:
 
     with st.expander("Workflow details"):
         st.text(f"PDF passages retrieved: {len(result['passages'])}")
-        if "web_passages" in result:
-            st.text(result["web_status"])
+        if status := result.get("web_status"):
+            st.text(status)
         st.text(f"Evidence items approved: {len(result['evidence'])}")
         st.text(f"Generation attempts: {result['attempts']}")
         if result.get("verification_issue"):
@@ -122,7 +128,7 @@ def main() -> None:
     has_documents = render_sidebar(store)
 
     st.title("CRAG Assistant")
-    st.caption("Ask one question at a time about your indexed PDFs.")
+    st.caption("Ask about your indexed PDFs. Number separate questions to get individual answers.")
     turns: list[tuple[str, RAGState]] = st.session_state.setdefault("turns", [])
     for question, result in turns:
         with st.chat_message("user"):

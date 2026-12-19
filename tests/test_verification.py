@@ -59,7 +59,7 @@ class RetryTests(TestCase):
             result = rag_graph.invoke({"question": QUESTION})
         self.assertEqual(result["route"], "web")
         self.assertEqual(result["attempts"], 1)
-        generate.assert_called_once_with(QUESTION, web_passages, verification_feedback=None)
+        generate.assert_called_once_with(QUESTION, web_passages, verification_feedback=None, complete_answer=True)
         verify.assert_called_once_with(QUESTION, SUPPORTED, web_passages)
 
     def test_retry_uses_the_same_evidence_and_refuses_after_two_failures(self):

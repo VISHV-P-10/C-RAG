@@ -35,6 +35,7 @@ def generate_answer(
     passages: list[Document],
     *,
     verification_feedback: str | None = None,
+    complete_answer: bool = False,
 ) -> str:
     """Ask the chat model to answer using the supplied passages."""
     if not passages:
@@ -46,12 +47,20 @@ def generate_answer(
         source_type=source_type,
         insufficient_evidence=insufficient_evidence,
     )
-    if verification_feedback:
-        instructions += f" A previous draft failed verification. {verification_feedback}"
+    if complete_answer:
+        instructions += (
+            " Answer every request in the question, including any requested example or comparison. "
+            "State the requested fact and give the example explicitly using the passage's concrete details. "
+            "Put a citation next to each claim or example it supports."
+        )
     context = format_passages(passages)
+    user_text = f"Question:\n{question}\n\n{source_type} passages:\n{context}"
+    if verification_feedback:
+        instructions += " Revise the answer using the review feedback, while following the same evidence rules."
+        user_text += f"\n\nPrevious draft review:\n{verification_feedback}"
     messages = [
         ("system", instructions),
-        ("human", f"Question:\n{question}\n\n{source_type} passages:\n{context}"),
+        ("human", user_text),
     ]
     answer = create_chat_model().invoke(messages).text.strip()
     if not answer:
