@@ -1,6 +1,8 @@
 # Self-Evaluating CRAG
 
-Corrective retrieval-augmented generation (CRAG) checks whether retrieved passages answer a question before using them. The planned system will retrieve PDF passages, grade them for relevance and sufficiency, and search Tavily when PDF evidence falls short. It will generate an answer with citations, verify it against the passages it received, and allow one regeneration before refusing an unsupported answer.
+Corrective retrieval-augmented generation (CRAG) checks whether retrieved passages answer a question before using them. Upload a PDF to get answers with page citations, or enable Tavily for web fallback. The app checks each draft against its cited evidence and gives a failed part one retry.
+
+Start with the [self-hosted Docker demo](#day-10--self-host-with-docker) or the [native Streamlit setup](#day-8--streamlit-interface).
 
 ## Day 1 — Run a local model
 
@@ -197,13 +199,44 @@ The graph identifies numbered items and independent questions, runs retrieval an
 
 In the [multipart smoke run](results/quality-smoke.json), verified CRAG met the expected answer-term, page-citation, and citation-ID checks in all three cases. It included both requested examples, cited both PDF pages for the cross-page questions, and returned the supported answer with a separate missing-detail note in the mixed case. Manual review found one overstatement about scaling guaranteeing equal feature contributions. The PDF supports preventing domination by larger scales. The verified multipart run averaged 312 seconds per prompt on the local CPU, compared with 54 seconds for the baseline on the same prompts.
 
-## Architecture roadmap
+## Day 10 — Self-host with Docker
+
+With Docker running, start the stack from the repository root.
+
+```powershell
+docker compose up --build -d
+docker compose ps -a
+```
+
+Open [localhost:8502](http://127.0.0.1:8502), choose a text-based PDF, and select **Index PDF**. Then ask a question whose answer is in that document and check the page shown under **Cited sources**. A fresh tab starts with an empty library. The container image includes the application code and Streamlit configuration. `data/sample.pdf` is used by the evaluation suite in the repo.
+
+Compose starts Ollama, waits for it to respond, and pulls the chat and embedding models before starting Streamlit. The first startup downloads the models into a named volume. Ollama stays on the Compose network, and Streamlit listens on the host loopback address. Set `CRAG_PORT` to choose another local browser port. If you enable Tavily, put `TAVILY_API_KEY` in your local `.env`. Compose reads it at startup.
+
+```powershell
+docker compose logs models
+docker compose logs app
+docker compose down
+```
+
+`docker compose down` stops the demo and retains downloaded model weights. Uploaded PDFs are indexed in memory for the browser session. The CPU-only setup can take several minutes on multipart prompts. See the [measured evaluation](results/quality-smoke.json) for an example and its grounding limitation.
+
+On Docker Desktop, you can also reuse Ollama running on your machine. Make sure the two models from the native setup are installed, then run the Streamlit container on its own.
+
+```powershell
+docker build -t crag-app .
+docker run --rm --name crag-preview -p 127.0.0.1:8502:8501 -e OLLAMA_BASE_URL=http://host.docker.internal:11434 crag-app
+```
+
+For a public deployment, run the app on a host with access to Ollama and keep the Ollama endpoint private, with HTTPS and access controls at the app entry point.
+
+## Architecture
 
 ```mermaid
 flowchart TD
     PDF[Text-based PDFs] --> Ingest[Extract and chunk pages]
     Ingest --> Chroma[Embed and index in ChromaDB]
-    Question[User question] --> Retrieve[Retrieve PDF evidence]
+    Question[User question] --> Parts[Identify independent questions]
+    Parts --> Retrieve[Retrieve PDF evidence for each question]
     Chroma --> Retrieve
     Retrieve --> Grade{Sufficient PDF evidence?}
     Grade -->|Yes| Generate[Generate from evidence with citations]
@@ -211,9 +244,7 @@ flowchart TD
     Web -->|Yes| Generate
     Web -->|No| Refuse[Return a refusal]
     Generate --> Check{Answer grounded and citations valid?}
-    Check -->|Yes| Answer[Return answer and sources]
+    Check -->|Yes| Answer[Assemble verified parts and sources]
     Check -->|First failure| Generate
     Check -->|Second failure| Refuse
 ```
-
-Day 10 covers deployment.

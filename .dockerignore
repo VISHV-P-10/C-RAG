@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!requirements.txt
+!app.py
+!src/
+!src/*.py
+!.streamlit/
+!.streamlit/config.toml
