@@ -28,6 +28,13 @@ from src.verify import citations_valid, cited_passage_ids
 DEFAULT_QUESTIONS = Path(__file__).with_name("questions.json")
 
 
+class PDFCitation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str
+    page: str
+
+
 class Case(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -38,6 +45,7 @@ class Case(BaseModel):
     answer_terms: list[list[str]] = Field(default_factory=list)
     evidence_phrases: list[str] = Field(default_factory=list)
     cited_pages: list[str] = Field(default_factory=list)
+    cited_pdf_pages: list[PDFCitation] = Field(default_factory=list)
 
 
 @dataclass
@@ -75,6 +83,13 @@ def score(case: Case, variant: str, run: AnswerRun) -> dict:
         all(any(contains(run.answer, term) for term in group) for group in case.answer_terms)
         if case.answer_terms else None
     )
+    pdf_pages = {(source["name"], source["page"]) for source in sources if source["url"] is None}
+    required_pdf_pages = {(citation.filename, citation.page) for citation in case.cited_pdf_pages}
+    pages_cited = None
+    if required_pdf_pages or case.cited_pages:
+        pages_cited = required_pdf_pages.issubset(pdf_pages) and set(case.cited_pages).issubset(
+            {page for _, page in pdf_pages}
+        )
     return {
         "id": case.id,
         "category": case.category,
@@ -88,9 +103,7 @@ def score(case: Case, variant: str, run: AnswerRun) -> dict:
         "retrieved_all_evidence": all(evidence_hits) if evidence_hits else None,
         "expected_term_coverage": coverage,
         "citation_ids_valid": citations_valid(run.answer, len(run.evidence)) if run.route != "refuse" else None,
-        "expected_pages_cited": (
-            set(case.cited_pages).issubset({source["page"] for source in sources}) if case.cited_pages else None
-        ),
+        "expected_pages_cited": pages_cited,
         "seconds": round(run.seconds, 3),
         "web_fallback_entered": run.web_fallback_entered,
         "answer": run.answer,
@@ -154,9 +167,21 @@ def summarize(rows: list[dict]) -> dict:
     return summary
 
 
+def bind_pdf_citations(case: Case, pdf_names: list[str]) -> Case:
+    """Resolve legacy page-only expectations against a single input PDF."""
+    if any(citation.filename not in pdf_names for citation in case.cited_pdf_pages):
+        raise ValueError(f"Case {case.id} cites a PDF that was not supplied.")
+    if not case.cited_pages:
+        return case
+    if len(pdf_names) != 1:
+        raise ValueError(f"Case {case.id} must name each expected PDF in cited_pdf_pages when multiple files are supplied.")
+    citations = case.cited_pdf_pages + [PDFCitation(filename=pdf_names[0], page=page) for page in case.cited_pages]
+    return case.model_copy(update={"cited_pages": [], "cited_pdf_pages": citations})
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pdf", type=Path, default=SAMPLE_PDF)
+    parser.add_argument("--pdf", type=Path, action="append", help="Input PDF (repeat for multiple files)")
     parser.add_argument("--questions", type=Path, default=DEFAULT_QUESTIONS)
     parser.add_argument("--case", action="append", help="Select a case ID (repeat for multiple cases)")
     parser.add_argument("--limit", type=int, default=DEFAULT_RESULT_LIMIT, help="PDF retrieval limit")
@@ -188,8 +213,14 @@ def main() -> int:
         if not cases:
             raise ValueError("No evaluation cases were selected")
 
+        pdfs = args.pdf or [SAMPLE_PDF]
+        pdf_names = [pdf.expanduser().resolve().name for pdf in pdfs]
+        if len(set(pdf_names)) != len(pdf_names):
+            raise ValueError("Use distinct filenames for evaluation PDFs.")
+        cases = [bind_pdf_citations(case, pdf_names) for case in cases]
+
         store = get_vector_store(ephemeral=True)
-        count = add_documents(load_and_chunk_pdf(args.pdf), store=store)
+        count = sum(add_documents(load_and_chunk_pdf(pdf), store=store) for pdf in pdfs)
         context = RAGContext(store=store, allow_web=args.web, capture_drafts=True)
         rows = []
         for case in cases:
@@ -197,7 +228,8 @@ def main() -> int:
             rows.extend(run_case(case, context, args.limit))
 
         report = {
-            "pdf": args.pdf.name,
+            "pdf": pdf_names[0] if len(pdf_names) == 1 else None,
+            "pdfs": pdf_names,
             "question_file": args.questions.name,
             "case_count": len(cases),
             "indexed_chunks": count,

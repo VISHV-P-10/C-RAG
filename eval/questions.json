@@ -326,6 +326,36 @@
     "expected_route": "refuse"
   },
   {
+    "id": "cross-page-synthesis",
+    "category": "cross-page",
+    "question": "Contrast the role of labels in supervised and unsupervised learning, giving one example from the PDF for each approach.",
+    "expected_route": "pdf",
+    "answer_terms": [
+      ["known answers", "labeled", "labels"],
+      ["without labels", "without target labels", "unlabeled", "no labels", "labels are not provided", "labels are not used"],
+      ["spam", "house", "sale price"],
+      ["borrowing", "library", "clustering"]
+    ],
+    "evidence_phrases": [
+      "Supervised learning trains a model using examples with known answers",
+      "Unsupervised learning looks for patterns in examples without target labels"
+    ],
+    "cited_pages": ["1", "2"]
+  },
+  {
+    "id": "multipart-with-preface",
+    "category": "multipart",
+    "question": "Using the PDF, answer these questions:\n- What does classification predict?\n- Why scale features before clustering?\n- How many emails were used to train the spam filter?",
+    "expected_route": "pdf",
+    "answer_terms": [
+      ["category", "class"],
+      ["dominate", "dominating", "comparable"],
+      ["did not specify", "not specified", "not provided"]
+    ],
+    "evidence_phrases": ["Classification predicts a category", "Scaling puts features on comparable ranges"],
+    "cited_pages": ["1", "2"]
+  },
+  {
     "id": "multi-cross-page",
     "category": "multipart",
     "question": "Why does a labeled-outcome model reserve a holdout test set, and why might you rescale input features before grouping unlabeled observations by distance?",

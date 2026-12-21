@@ -1,0 +1,401 @@
+{
+  "before_revision": "fdebc1a",
+  "chat_model": "qwen2.5:3b",
+  "embedding_model": "nomic-embed-text",
+  "initial_pdf_passage_limit": 4,
+  "web_enabled": false,
+  "fixtures": {
+    "sample.pdf": "data/sample.pdf",
+    "fieldwork-handbook.pdf": [
+      "Northbridge fieldwork handbook\nA hillside fieldwork permit is issued only after the safety briefing.",
+      "Hillside fieldwork permit scheduling\nAvailability for permit appointments is listed by date.",
+      "Hillside fieldwork permit administration\nStaff record the application number in the permit log.",
+      "Hillside fieldwork permits and approval queries\nKeep the email confirmation for later enquiries.",
+      "Hillside fieldwork permit renewals\nSubmit the renewal form through the staff portal.",
+      "Northbridge safety orientation\nAttendance at the safety briefing requires closed-toe shoes."
+    ]
+  },
+  "cases": [
+    {
+      "id": "cross-page-prerequisite",
+      "question": "What should I wear to satisfy the hillside fieldwork permit requirements?",
+      "expected_cited_pages": [
+        "1",
+        "6"
+      ],
+      "before": {
+        "route": "refuse",
+        "part_routes": null,
+        "answer": "I couldn't verify that answer from the available sources.",
+        "cited_sources": [],
+        "initial_retrieved_pages": {
+          "What should I wear to satisfy the hillside fieldwork permit requirements?": [
+            "1",
+            "3",
+            "5",
+            "4"
+          ]
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "passages": [
+              "1",
+              "3",
+              "5",
+              "4"
+            ]
+          },
+          {
+            "node": "grade_pdf",
+            "evidence": []
+          },
+          {
+            "node": "web_search"
+          },
+          {
+            "node": "grade_web",
+            "evidence": []
+          },
+          {
+            "node": "refuse"
+          }
+        ],
+        "checks": {
+          "expected_pdf_route": false,
+          "expected_answer_terms": false,
+          "all_expected_pages_cited": false,
+          "citation_ids_valid": null
+        },
+        "passed": false
+      },
+      "after": {
+        "route": "pdf",
+        "part_routes": null,
+        "answer": "To satisfy the hillside fieldwork permit requirements, you should wear closed-toe shoes [2]. This is because the safety briefing, which is a prerequisite for obtaining a hillside fieldwork permit, mandates the wearing of closed-toe shoes [1].",
+        "cited_sources": [
+          {
+            "id": 1,
+            "name": "fieldwork-handbook.pdf",
+            "page": "1",
+            "url": null
+          },
+          {
+            "id": 2,
+            "name": "fieldwork-handbook.pdf",
+            "page": "6",
+            "url": null
+          }
+        ],
+        "initial_retrieved_pages": {
+          "What should I wear to satisfy the hillside fieldwork permit requirements?": [
+            "1",
+            "3",
+            "5",
+            "4"
+          ]
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "passages": [
+              "1",
+              "3",
+              "5",
+              "4"
+            ]
+          },
+          {
+            "node": "grade_pdf",
+            "evidence": []
+          },
+          {
+            "node": "broaden_pdf",
+            "passages": [
+              "1",
+              "3",
+              "5",
+              "4",
+              "2",
+              "6"
+            ],
+            "evidence": [
+              "1",
+              "6"
+            ]
+          },
+          {
+            "node": "generate"
+          },
+          {
+            "node": "verify",
+            "verification_issue": "Explain how the facts connect and include these missing citations: [1]"
+          },
+          {
+            "node": "generate"
+          },
+          {
+            "node": "verify"
+          }
+        ],
+        "checks": {
+          "expected_pdf_route": true,
+          "expected_answer_terms": true,
+          "all_expected_pages_cited": true,
+          "citation_ids_valid": true
+        },
+        "passed": true
+      }
+    },
+    {
+      "id": "cross-page-synthesis",
+      "question": "Contrast the role of labels in supervised and unsupervised learning, giving one example from the PDF for each approach.",
+      "expected_cited_pages": [
+        "1",
+        "2"
+      ],
+      "before": {
+        "route": "pdf",
+        "part_routes": null,
+        "answer": "In supervised learning, labels are explicitly provided for each example. For instance, a spam filter learns from messages labeled as spam or legitimate, using these labels to train a model that can predict whether new messages are spam or not [2].\n\nIn contrast, in unsupervised learning, labels are not provided. An example is clustering books by borrowing patterns, where the library groups books based on how readers move between subjects without any predefined categories or labels [1].",
+        "cited_sources": [
+          {
+            "id": 1,
+            "name": "sample.pdf",
+            "page": "2",
+            "url": null
+          },
+          {
+            "id": 2,
+            "name": "sample.pdf",
+            "page": "1",
+            "url": null
+          }
+        ],
+        "initial_retrieved_pages": {
+          "Contrast the role of labels in supervised and unsupervised learning, giving one example from the PDF for each approach.": [
+            "2",
+            "1",
+            "2",
+            "1"
+          ]
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "passages": [
+              "2",
+              "1",
+              "2",
+              "1"
+            ]
+          },
+          {
+            "node": "grade_pdf",
+            "evidence": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "node": "generate"
+          },
+          {
+            "node": "verify"
+          }
+        ],
+        "checks": {
+          "expected_pdf_route": true,
+          "expected_answer_terms": true,
+          "all_expected_pages_cited": true,
+          "citation_ids_valid": true
+        },
+        "passed": true
+      },
+      "after": {
+        "route": "pdf",
+        "part_routes": null,
+        "answer": "In supervised learning, labels are crucial for training a model. For example, in [2], a spam filter learns from messages labeled as spam or legitimate, using these labels to predict whether new messages are spam or not.\n\nIn contrast, in unsupervised learning, labels are not used. For example, in [1], a library might group books by borrowing patterns without knowing which books will be borrowed. The library uses clustering to find groups of books that readers frequently move between, suggesting patterns for the librarian to investigate.",
+        "cited_sources": [
+          {
+            "id": 1,
+            "name": "sample.pdf",
+            "page": "2",
+            "url": null
+          },
+          {
+            "id": 2,
+            "name": "sample.pdf",
+            "page": "1",
+            "url": null
+          }
+        ],
+        "initial_retrieved_pages": {
+          "Contrast the role of labels in supervised and unsupervised learning, giving one example from the PDF for each approach.": [
+            "2",
+            "1",
+            "2",
+            "1"
+          ]
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "passages": [
+              "2",
+              "1",
+              "2",
+              "1"
+            ]
+          },
+          {
+            "node": "grade_pdf",
+            "evidence": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "node": "generate"
+          },
+          {
+            "node": "verify"
+          }
+        ],
+        "checks": {
+          "expected_pdf_route": true,
+          "expected_answer_terms": true,
+          "all_expected_pages_cited": true,
+          "citation_ids_valid": true
+        },
+        "passed": true
+      }
+    },
+    {
+      "id": "multipart-with-preface",
+      "question": "Using the PDF, answer these questions:\n- What does classification predict?\n- Why scale features before clustering?\n- How many emails were used to train the spam filter?",
+      "expected_cited_pages": [
+        "1",
+        "2"
+      ],
+      "expected_part_routes": [
+        "pdf",
+        "pdf",
+        "refuse"
+      ],
+      "before": {
+        "route": "refuse",
+        "part_routes": null,
+        "answer": "I couldn't verify that answer from the available sources.",
+        "cited_sources": [],
+        "initial_retrieved_pages": {
+          "Using the PDF, answer these questions:\n- What does classification predict?\n- Why scale features before clustering?\n- How many emails were used to train the spam filter?": [
+            "1",
+            "2",
+            "1",
+            "2"
+          ]
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "passages": [
+              "1",
+              "2",
+              "1",
+              "2"
+            ]
+          },
+          {
+            "node": "grade_pdf",
+            "evidence": []
+          },
+          {
+            "node": "web_search"
+          },
+          {
+            "node": "grade_web",
+            "evidence": []
+          },
+          {
+            "node": "refuse"
+          }
+        ],
+        "checks": {
+          "expected_pdf_route": false,
+          "expected_answer_terms": false,
+          "all_expected_pages_cited": false,
+          "citation_ids_valid": null,
+          "expected_part_routes": false
+        },
+        "passed": false
+      },
+      "after": {
+        "route": "pdf",
+        "part_routes": [
+          "pdf",
+          "pdf",
+          "refuse"
+        ],
+        "answer": "1. Classification predicts a category. [1] For example, a spam filter learns from messages labeled as spam or legitimate, predicting whether new messages are spam or not.\n\n2. Why scale features before clustering? [2] Feature scaling can change the result of a distance-based method. If annual income is measured in thousands and ratings run from one to five, the income feature can dominate a distance calculation. Scaling puts features on comparable ranges when their raw units would otherwise overwhelm the comparison.\n\n3. The retrieved PDF passages did not specify this detail.",
+        "cited_sources": [
+          {
+            "id": 1,
+            "name": "sample.pdf",
+            "page": "1",
+            "url": null
+          },
+          {
+            "id": 2,
+            "name": "sample.pdf",
+            "page": "2",
+            "url": null
+          }
+        ],
+        "initial_retrieved_pages": {
+          "Using the PDF, answer these questions:\nWhat does classification predict?": [
+            "1",
+            "2",
+            "2",
+            "1"
+          ],
+          "Using the PDF, answer these questions:\nWhy scale features before clustering?": [
+            "2",
+            "2",
+            "1",
+            "1"
+          ],
+          "Using the PDF, answer these questions:\nHow many emails were used to train the spam filter?": [
+            "1",
+            "1",
+            "2",
+            "2"
+          ]
+        },
+        "trace": [
+          {
+            "node": "multipart",
+            "passages": [
+              "1",
+              "2",
+              "2",
+              "1"
+            ],
+            "evidence": [
+              "1",
+              "2"
+            ]
+          }
+        ],
+        "checks": {
+          "expected_pdf_route": true,
+          "expected_answer_terms": true,
+          "all_expected_pages_cited": true,
+          "citation_ids_valid": true,
+          "expected_part_routes": true
+        },
+        "passed": true
+      }
+    }
+  ]
+}

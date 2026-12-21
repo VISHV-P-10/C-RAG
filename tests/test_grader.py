@@ -4,7 +4,7 @@ from unittest.mock import patch
 from langchain_core.documents import Document
 
 from src.grader import EvidenceGrade, QuestionPart, collect_pdf_page_evidence, grade_evidence
-from src.graph import grade_pdf
+from src.graph import grade_pdf, rag_graph
 
 
 QUESTION = "Why reserve a holdout test set, and why scale features before grouping by distance?"
@@ -22,6 +22,37 @@ PASSAGES = [
 
 
 class EvidenceCoverageTests(TestCase):
+    def test_graph_recovers_a_required_second_page_before_web_fallback(self):
+        def pdf_page(text, page):
+            return Document(page_content=text, metadata={"source": "handbook", "source_type": "pdf", "page": page})
+
+        permit = pdf_page("The permit requires attending the safety briefing.", 0)
+        same_page = pdf_page("Permit application records are kept on file.", 0)
+        shoes = pdf_page("The safety briefing requires closed-toe shoes.", 5)
+        question = "What should I wear to satisfy the permit requirements?"
+        with (
+            patch("src.graph.search_documents", return_value=[permit]),
+            patch("src.vector_store.search_documents", return_value=[permit, same_page, shoes]),
+            patch("src.graph.grade_evidence", side_effect=[[], [permit, shoes]]) as grade,
+            patch("src.graph.generate_answer", side_effect=[
+                "Wear closed-toe shoes [2].",
+                "The permit requires the briefing [1], which requires closed-toe shoes [2].",
+            ]) as generate,
+            patch("src.graph.verify_answer", return_value=None) as verify,
+            patch("src.graph.search_web") as web,
+        ):
+            result = rag_graph.invoke({"question": question, "limit": 1})
+
+        self.assertEqual(grade.call_args.args, (question, [permit, shoes, same_page]))
+        self.assertEqual([passage.metadata["page"] for passage in result["evidence"]], [0, 5])
+        self.assertEqual(result["attempts"], 2)
+        self.assertTrue(generate.call_args_list[0].kwargs["explain_cross_page_evidence"])
+        self.assertIn("missing citations: [1]", generate.call_args_list[1].kwargs["verification_feedback"])
+        self.assertEqual(verify.call_args.args[2], result["evidence"])
+        self.assertEqual(verify.call_count, 1)
+        self.assertEqual(result["route"], "pdf")
+        web.assert_not_called()
+
     def test_groups_retrieved_context_only_from_approved_pages(self):
         first = Document(page_content="Topic introduction.", metadata={"source": "a.pdf", "page": 0})
         second = Document(page_content="The relevant fact.", metadata={"source": "a.pdf", "page": 0})

@@ -1,9 +1,10 @@
 from unittest import TestCase
 from unittest.mock import patch
 
+from httpx import ReadTimeout
 from langchain_core.documents import Document
 
-from src.graph import RAGContext, rag_graph
+from src.graph import RAGContext, TIMED_OUT_ANSWER, rag_graph
 from src.multipart import split_questions
 from src.verify import GroundingGrade, verify_answer
 
@@ -23,6 +24,47 @@ WEB = Document(
 
 
 class MultipartTests(TestCase):
+    def test_single_pdf_question_never_sends_missing_detail_to_tavily(self):
+        for question in ("According to my PDF, what was the sample size?", "What was the sample size in study.pdf?"):
+            with (
+                self.subTest(question=question),
+                patch("src.graph.search_documents", return_value=[]),
+                patch("src.graph.search_web") as web,
+            ):
+                result = rag_graph.invoke({"question": question}, context=RAGContext(allow_web=True))
+
+                self.assertEqual(result["route"], "refuse")
+                self.assertIn("PDF passages did not specify", result["answer"])
+                web.assert_not_called()
+
+    def test_verifier_timeout_keeps_previous_answers_and_runs_later_questions(self):
+        question = "1. What does classification predict? 2. What is the training set? 3. What does regression predict?"
+        for capture_drafts in (False, True):
+            with (
+                self.subTest(capture_drafts=capture_drafts),
+                patch("src.graph.search_documents", side_effect=[[CLASSIFICATION], [CLASSIFICATION], [REGRESSION]]),
+                patch("src.graph.grade_evidence", side_effect=lambda _question, passages: passages),
+                patch("src.graph.generate_answer", side_effect=["A category [1].", "Unverified [1].", "A number [1]."]),
+                patch("src.graph.verify_answer", side_effect=[None, ReadTimeout("verifier timeout"), None]),
+            ):
+                result = rag_graph.invoke({"question": question}, context=RAGContext(capture_drafts=capture_drafts))
+
+                self.assertEqual(result["part_routes"], ["pdf", "refuse", "pdf"])
+                self.assertEqual(result["answer"], f"1. A category [1].\n\n2. {TIMED_OUT_ANSWER}\n\n3. A number [2].")
+                self.assertEqual(result["evidence"], [CLASSIFICATION, REGRESSION])
+                self.assertEqual(result["attempts"], 3)
+                if capture_drafts:
+                    self.assertIn("Unverified", result["evaluation_draft"]["answer"])
+
+    def test_timeout_before_retrieval_keeps_retry_messages_when_every_item_times_out(self):
+        with patch("src.graph.search_documents", side_effect=ReadTimeout("embedding timeout")):
+            result = rag_graph.invoke({"question": "What is classification? What is regression?"})
+
+        self.assertEqual(result["route"], "refuse")
+        self.assertEqual(result["part_routes"], ["refuse", "refuse"])
+        self.assertEqual(result["answer"], f"1. {TIMED_OUT_ANSWER}\n\n2. {TIMED_OUT_ANSWER}")
+        self.assertEqual(result["attempts"], 0)
+
     def test_numbered_items_keep_their_requested_examples(self):
         self.assertEqual(
             split_questions("1. What does classification predict? Use the spam filter example. 2. What does regression predict?"),
@@ -49,6 +91,32 @@ class MultipartTests(TestCase):
         self.assertEqual(result["part_routes"], ["pdf", "pdf"])
         self.assertEqual([call.args[2] for call in verify.call_args_list], [[CLASSIFICATION], [REGRESSION]])
         self.assertNotIn("evaluation_draft", result)
+
+    def test_list_preamble_applies_to_each_question(self):
+        prefix = "Using the PDF, answer these questions:"
+        questions = ["What does classification predict?", "How many emails trained the spam filter?"]
+        expected = [f"{prefix}\n{question}" for question in questions]
+        self.assertEqual(split_questions(f"{prefix}\n- {questions[0]}\n- {questions[1]}"), expected)
+        self.assertEqual(split_questions(f"{prefix} 1. {questions[0]} 2. {questions[1]}"), expected)
+        self.assertEqual(split_questions("Compare sections 1. Training and 2. Testing."), ["Compare sections 1. Training and 2. Testing."])
+
+    def test_bulleted_prompt_keeps_the_supported_answer_and_shared_pdf_scope(self):
+        with (
+            patch("src.graph.search_documents", side_effect=[[CLASSIFICATION], []]),
+            patch("src.graph.grade_evidence", side_effect=lambda question, passages: passages),
+            patch("src.graph.generate_answer", return_value="A category [1]."),
+            patch("src.graph.verify_answer", return_value=None),
+            patch("src.graph.search_web") as web,
+        ):
+            result = rag_graph.invoke({"question": (
+                "Using the PDF, answer these questions:\n"
+                "- What does classification predict?\n- How many emails trained the spam filter?"
+            )})
+
+        self.assertEqual(result["part_routes"], ["pdf", "refuse"])
+        self.assertIn("1. A category [1].", result["answer"])
+        self.assertIn("2. The retrieved PDF passages did not specify", result["answer"])
+        web.assert_not_called()
 
     def test_missing_pdf_detail_preserves_the_verified_answer(self):
         with (

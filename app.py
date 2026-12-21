@@ -7,7 +7,7 @@ from pathlib import Path, PureWindowsPath
 
 import streamlit as st
 from chromadb.errors import ChromaError
-from httpx import RequestError
+from httpx import RequestError, TimeoutException
 from langchain_chroma import Chroma
 from ollama import ResponseError
 from pypdf.errors import PdfReadError
@@ -15,8 +15,11 @@ from pypdf.errors import PdfReadError
 from src.config import load_settings
 from src.graph import RAGContext, RAGState, rag_graph
 from src.ingest import chunk_pdf
+from src.multipart import PDF_SPECIFIC, split_questions
+from src.query_repair import repair_question
 from src.vector_store import add_documents, get_vector_store
 from src.verify import cited_passage_ids
+from src.web_search import search_web
 
 
 OLLAMA_ERRORS = (ConnectionError, RequestError, ResponseError)
@@ -74,7 +77,7 @@ def render_sidebar(store: Chroma) -> bool:
                 st.caption("Upload and index a PDF to start your library.")
 
         if (load_settings().tavily_api_key or "").strip():
-            st.caption("Web fallback sends your question to Tavily when PDF evidence is insufficient.")
+            st.caption("When a general question lacks a verified PDF answer, web fallback can send the question to Tavily.")
         else:
             st.caption("Set TAVILY_API_KEY in .env to enable web fallback.")
     return has_documents
@@ -107,8 +110,16 @@ def render_answer(result: RAGState) -> None:
                 st.link_button(f"[{number}] {metadata['source_name']}", metadata["source"])
             else:
                 st.text(f"[{number}] {metadata['source_name']} · Page {metadata['page_label']}")
+    elif web_passages := result.get("web_passages"):
+        with st.expander("Web search excerpts", expanded=True):
+            for passage in web_passages:
+                st.link_button(passage.metadata["source_name"], passage.metadata["source"])
+                excerpt = " ".join(passage.page_content.split())
+                st.text(excerpt[:400] + ("…" if len(excerpt) > 400 else ""))
 
     with st.expander("Workflow details"):
+        if corrected := result.get("corrected_question"):
+            st.text(f"Interpreted question: {corrected}")
         st.text(f"PDF passages retrieved: {len(result['passages'])}")
         if status := result.get("web_status"):
             st.text(status)
@@ -116,6 +127,26 @@ def render_answer(result: RAGState) -> None:
         st.text(f"Generation attempts: {result['attempts']}")
         if result.get("verification_issue"):
             st.text(result["verification_issue"])
+
+
+def finish_timed_out_request(result: RAGState, store: Chroma) -> None:
+    """Keep direct web results available if Ollama cannot complete a general question."""
+    result.update(answer="Ollama timed out before it could verify an answer.", route="refuse", evidence=[])
+    result.setdefault("passages", [])
+    result.setdefault("attempts", 0)
+    question = result["question"]
+    if "web_status" in result or PDF_SPECIFIC.search(question) or len(split_questions(question)) > 1:
+        return
+    corrected = result.get("corrected_question", question)
+    if not result.get("repair_checked"):
+        try:
+            corrected = repair_question(question, store=store)
+        except ChromaError:
+            pass
+    if corrected != question:
+        result["corrected_question"] = corrected
+    passages, status = search_web(corrected)
+    result.update(web_passages=passages, web_status=status)
 
 
 def main() -> None:
@@ -128,7 +159,7 @@ def main() -> None:
     has_documents = render_sidebar(store)
 
     st.title("CRAG Assistant")
-    st.caption("Ask about your indexed PDFs. Number separate questions to get individual answers.")
+    st.caption("Ask about your indexed PDFs. Put separate questions in a numbered or bulleted list.")
     turns: list[tuple[str, RAGState]] = st.session_state.setdefault("turns", [])
     for question, result in turns:
         with st.chat_message("user"):
@@ -144,16 +175,22 @@ def main() -> None:
     with st.chat_message("user"):
         st.text(question)
     with st.chat_message("assistant"):
+        result: RAGState = {"question": question}
         try:
             with st.spinner("Finding evidence and checking the answer…"):
-                result = rag_graph.invoke({"question": question}, context=RAGContext(store=store))
+                for update in rag_graph.stream(result, context=RAGContext(store=store), stream_mode="updates"):
+                    for changes in update.values():
+                        result.update(changes)
+        except (TimeoutException, TimeoutError):
+            finish_timed_out_request(result, store)
         except OLLAMA_ERRORS:
             st.error("Start Ollama and check that the configured chat and embedding models are installed.")
+            return
         except (ChromaError, OSError, ValueError) as error:
             st.error(f"Could not answer this question. {error}")
-        else:
-            turns.append((question, result))
-            render_answer(result)
+            return
+        turns.append((question, result))
+        render_answer(result)
 
 
 if __name__ == "__main__":

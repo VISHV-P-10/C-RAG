@@ -1,6 +1,7 @@
 """Index PDF chunks and search them by meaning with local Chroma and Ollama."""
 
 import argparse
+import re
 import sys
 from functools import cache
 from hashlib import sha256
@@ -24,7 +25,20 @@ from src.ingest import SAMPLE_PDF, load_and_chunk_pdf
 
 DB_PATH = Path(__file__).resolve().parents[1] / "chroma_db"
 DEFAULT_RESULT_LIMIT = 4
+PDF_RECOVERY_EXCERPTS = 4
+PDF_RECOVERY_CANDIDATES = 12
+EMBEDDING_BATCH_SIZE = 32
 _CLIENT_LOCK = Lock()
+
+
+class BatchedOllamaEmbeddings(OllamaEmbeddings):
+    """Keep large uploads from using a single long-running embedding request."""
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        vectors = []
+        for offset in range(0, len(texts), EMBEDDING_BATCH_SIZE):
+            vectors.extend(super().embed_documents(texts[offset:offset + EMBEDDING_BATCH_SIZE]))
+        return vectors
 
 
 @cache
@@ -35,7 +49,7 @@ def _ephemeral_client():
 def get_vector_store(*, ephemeral: bool = False) -> Chroma:
     """Open the CLI index or create a private in-memory collection."""
     settings = load_settings()
-    embeddings = OllamaEmbeddings(
+    embeddings = BatchedOllamaEmbeddings(
         model=settings.embedding_model,
         base_url=settings.ollama_base_url,
         client_kwargs={"timeout": 120.0},
@@ -95,7 +109,43 @@ def search_documents(
     if not store.get(limit=1, include=[])["ids"]:
         return []
 
+    if ".pdf" in question.casefold():
+        names = named_pdf_filenames(question, store)
+        if names:
+            return store.similarity_search(question, k=k, filter={"source_name": {"$in": names}})
     return store.similarity_search(question, k=k)
+
+
+def named_pdf_filenames(question: str, store: Chroma) -> list[str]:
+    """Find uploaded filenames explicitly mentioned in the question."""
+    metadata = store.get(where={"source_type": "pdf"}, include=["metadatas"])["metadatas"] or []
+    names = {entry["source_name"] for entry in metadata if entry and isinstance(entry.get("source_name"), str)}
+    if not names:
+        return []
+    folded = sorted({name.casefold() for name in names}, key=len, reverse=True)
+    variants = "|".join(re.escape(name) for name in folded)
+    matches = set(re.findall(rf"(?<![\w.-])(?:{variants})(?![\w-]|\.\w)", question.casefold()))
+    return sorted(name for name in names if name.casefold() in matches)
+
+
+def expand_pdf_passages(
+    question: str, passages: list[Document], *, store: Chroma | None = None,
+) -> list[Document]:
+    """Broaden a failed PDF search, giving additional pages a chance to supply evidence."""
+    candidates = search_documents(question, len(passages) + PDF_RECOVERY_CANDIDATES, store=store)
+    seen_pages = {(passage.metadata.get("source"), passage.metadata.get("page")) for passage in passages}
+    new_pages = []
+    other_passages = []
+    for passage in candidates:
+        if passage in passages:
+            continue
+        page = (passage.metadata.get("source"), passage.metadata.get("page"))
+        if page in seen_pages:
+            other_passages.append(passage)
+        else:
+            new_pages.append(passage)
+            seen_pages.add(page)
+    return passages + (new_pages + other_passages)[:PDF_RECOVERY_EXCERPTS]
 
 
 def main() -> int:

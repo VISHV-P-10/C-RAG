@@ -53,9 +53,18 @@ def verify_answer(question: str, answer: str, passages: list[Document]) -> str |
         return CITATION_FEEDBACK
 
     verifier = create_chat_model().with_structured_output(GroundingGrade, include_raw=True)
+    instructions = VERIFIER_PROMPT
+    web_evidence = passages[0].metadata.get("source_type") == "web"
+    if web_evidence:
+        instructions += (
+            " Review the requested level of detail. When the question asks for examples without a specific "
+            "count, a short list of distinct, supported examples is sufficient. Judge the claims against "
+            "their cited sources. Additional examples or details are required only if the question asks for them."
+        )
+    context = format_passages(passages, included_ids=cited_passage_ids(answer) if web_evidence else None)
     messages = [
-        ("system", VERIFIER_PROMPT),
-        ("human", f"Question:\n{question}\n\nPassages:\n{format_passages(passages)}\n\nDraft:\n{answer}"),
+        ("system", instructions),
+        ("human", f"Question:\n{question}\n\nPassages:\n{context}\n\nDraft:\n{answer}"),
     ]
     grade = verifier.invoke(messages)["parsed"]
     if isinstance(grade, GroundingGrade) and grade.issues:

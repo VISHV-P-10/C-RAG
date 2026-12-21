@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .env
+/README.interview.md
 .streamlit/secrets.toml
 chroma_db/
 data/uploads/
